@@ -117,9 +117,6 @@ func handleSubcommand(sub config.Subcommand, log *logging.Logger) int {
 		}
 		claude.FilterStream(sub.Args[0], workDir, false)
 		return 0
-
-	case "guard-edit":
-		return handleGuardEdit(sub)
 	}
 
 	return 1
@@ -276,7 +273,7 @@ type interactiveSessionConfig struct {
 	// postWorktreeSetup runs after the session worktree is created (workDir
 	// known) and before the Interactive launch. Task sessions use it to
 	// install the main-checkout guard hook into the worktree. May be nil.
-	postWorktreeSetup func(projectDir, workDir string) error
+	postWorktreeSetup func(promptsDir, projectDir, workDir string) error
 	// onExit runs once Interactive returns successfully, after the
 	// terminal-settle delay.
 	onExit func(gm git.Ops, projectDir, workDir string)
@@ -339,7 +336,7 @@ func runInteractiveSession(sub config.Subcommand, log *logging.Logger, cfg inter
 	workDir := gm.GetWorkDir()
 
 	if cfg.postWorktreeSetup != nil {
-		if err := cfg.postWorktreeSetup(projectDir, workDir); err != nil {
+		if err := cfg.postWorktreeSetup(promptsDir, projectDir, workDir); err != nil {
 			log.Emit(logging.Opts{Level: logging.Error}, "Worktree guard setup failed: %v", err)
 			return 1
 		}
@@ -502,6 +499,13 @@ func handleTask(sub config.Subcommand, log *logging.Logger) int {
 	}
 	sub.Args = args
 
+	if !hasHelpFlag(sub.Args) {
+		if err := requireJQ(); err != nil {
+			log.Emit(logging.Opts{Level: logging.Error}, "%v", err)
+			return 1
+		}
+	}
+
 	// sessionID and sessionBranch describe the session the exit cleanup acts
 	// on: the id is generated at launch for a fresh session and supplied by
 	// --resume otherwise, and the branch is whichever one this invocation's
@@ -532,12 +536,8 @@ func handleTask(sub config.Subcommand, log *logging.Logger) int {
 			sessionID = id
 			return taskExtraArgs(id), nil
 		},
-		postWorktreeSetup: func(projectDir, workDir string) error {
-			exe, err := os.Executable()
-			if err != nil {
-				return fmt.Errorf("resolving ralph executable: %w", err)
-			}
-			return writeTaskGuardSettings(workDir, projectDir, exe)
+		postWorktreeSetup: func(promptsDir, projectDir, workDir string) error {
+			return writeTaskGuardSettings(workDir, projectDir, filepath.Join(promptsDir, "scripts"))
 		},
 		onExit: func(gm git.Ops, projectDir, workDir string) {
 			cleanupTaskWorktree(os.Stdout, gm, workDir, sessionBranch, sessionID)

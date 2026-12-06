@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -71,5 +72,29 @@ func TestExtractEmbeddedPrompts_OverwritesExistingDir(t *testing.T) {
 	}
 	if string(data) == "stale" {
 		t.Fatal("re-extraction did not overwrite stale template")
+	}
+}
+
+// Proves: the embedded prompts ship scripts/guard-edit.sh and extraction
+// creates the scripts/ subdirectory, so task sessions outside the ralph repo
+// get a hook script at .ralph/prompts/scripts/guard-edit.sh.
+func TestExtractEmbeddedPrompts_WritesScriptsSubdir(t *testing.T) {
+	ralphDir := t.TempDir()
+
+	dir, err := extractEmbeddedPrompts(ralphDir)
+	if err != nil {
+		t.Fatalf("extractEmbeddedPrompts: %v", err)
+	}
+
+	extracted, err := os.ReadFile(filepath.Join(dir, "scripts", "guard-edit.sh"))
+	if err != nil {
+		t.Fatalf("scripts/guard-edit.sh missing after extraction: %v", err)
+	}
+	source, err := os.ReadFile(filepath.Join("prompts", "scripts", "guard-edit.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(extracted, source) {
+		t.Fatal("extracted guard-edit.sh differs from the source script")
 	}
 }

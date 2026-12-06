@@ -104,13 +104,15 @@ func extractEmbeddedPrompts(ralphDir string) (string, error) {
 		if err != nil {
 			return err
 		}
-		// Strip "prompts/" prefix — write directly to dir
-		name := strings.TrimPrefix(path, "prompts/")
-		tmp := filepath.Join(dir, name+".tmp")
+		dest := filepath.Join(dir, strings.TrimPrefix(path, "prompts/"))
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			return err
+		}
+		tmp := dest + ".tmp"
 		if err := os.WriteFile(tmp, data, 0o644); err != nil {
 			return err
 		}
-		return os.Rename(tmp, filepath.Join(dir, name))
+		return os.Rename(tmp, dest)
 	})
 	return dir, err
 }
