@@ -9,33 +9,35 @@ import (
 // StubBackend implements tasks.Backend for testing without shelling out to
 // bd or reading plan files. Configure fields to control task state.
 type StubBackend struct {
-	Remaining          int
-	Completed          int
-	Total              int
-	NextTask           string
-	NextID             string
-	NextPriority       *int
-	BackendLabel       string
-	Description        string
-	Acceptance         string
-	FullContext        string
-	SkippedTask        string
-	SkipReason         string
-	SkipDetail         string
-	ReopenedTask       string
-	ResumeIDSet        string                          // last value passed to SetResumeTaskID
-	HasRemainingResult *bool                           // when non-nil, HasRemaining returns this value instead of Remaining > 0
-	OpenDependents     []string                        // returned by GetOpenDependents for any task
-	InProgressTasks    []tasks.TaskInfo                // returned by ListInProgressByAssignee for any assignee
-	AllInProgressTasks []tasks.TaskInfo                // returned by ListAllInProgress
-	OpenList           string                          // returned by ListOpen
-	ReadyList          string                          // returned by ListReady
-	OpenListErr        error                           // when non-nil, ListOpen returns this error
-	ReadyListErr       error                           // when non-nil, ListReady returns this error
-	ClosedTasks        []tasks.ClosedTaskInfo          // returned by ListClosed
-	ClosedTasksErr     error                           // when non-nil, ListClosed returns this error
-	OpenByAssignee     map[string][]tasks.OpenTaskInfo // returned by ListOpenByAssignee, keyed by assignee
-	OpenByAssigneeErr  error                           // when non-nil, ListOpenByAssignee returns this error
+	Remaining              int
+	Completed              int
+	Total                  int
+	NextTask               string
+	NextID                 string
+	NextPriority           *int
+	BackendLabel           string
+	Description            string
+	Acceptance             string
+	FullContext            string
+	SkippedTask            string
+	SkipReason             string
+	SkipDetail             string
+	ReopenedTask           string
+	ResumeIDSet            string                          // last value passed to SetResumeTaskID
+	HasRemainingResult     *bool                           // when non-nil, HasRemaining returns this value instead of Remaining > 0
+	OpenDependents         []string                        // returned by GetOpenDependents for any task
+	InProgressTasks        []tasks.TaskInfo                // returned by ListInProgressByAssignee for any assignee
+	AllInProgressTasks     []tasks.TaskInfo                // returned by ListAllInProgress
+	OpenList               string                          // returned by ListOpen
+	ReadyList              string                          // returned by ListReady
+	OpenListErr            error                           // when non-nil, ListOpen returns this error
+	ReadyListErr           error                           // when non-nil, ListReady returns this error
+	ClosedTasks            []tasks.ClosedTaskInfo          // returned by ListClosed
+	ClosedTasksErr         error                           // when non-nil, ListClosed returns this error
+	OpenByAssignee         map[string][]tasks.OpenTaskInfo // returned by ListOpenByAssignee, keyed by assignee
+	OpenByAssigneeErr      error                           // when non-nil, ListOpenByAssignee returns this error
+	OpenWithExternalRef    []tasks.ExternalRefTask         // returned by ListOpenWithExternalRef
+	OpenWithExternalRefErr error                           // when non-nil, ListOpenWithExternalRef returns this error
 }
 
 func (s *StubBackend) Init() error { return nil }
@@ -101,6 +103,10 @@ func (s *StubBackend) ListClosed() ([]tasks.ClosedTaskInfo, error) {
 
 func (s *StubBackend) ListOpenByAssignee(assignee string) ([]tasks.OpenTaskInfo, error) {
 	return s.OpenByAssignee[assignee], s.OpenByAssigneeErr
+}
+
+func (s *StubBackend) ListOpenWithExternalRef() ([]tasks.ExternalRefTask, error) {
+	return s.OpenWithExternalRef, s.OpenWithExternalRefErr
 }
 
 func (s *StubBackend) Label() string {

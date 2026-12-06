@@ -137,32 +137,24 @@ or "agent at fault."
 auto-create beads or auto-apply fixes without user confirmation — present the
 diagnosis and await a `yes` / `no` / or amended instruction before acting.
 
-**Merged-but-open close check (non-blocking):** After the skip-triage check,
-close any open bead — regardless of assignee — whose PR has already merged:
+**Merged-but-open close check (non-blocking):** At launch ralph has already
+closed every open bead — regardless of assignee — whose PR merged, and reports
+the outcome in the pre-loaded `$ closed-merged` block. When the block is absent
+there is nothing to report: stay silent.
 
-1. Run `bd list --status=open --json` and keep beads that have an `external-ref`
-   (the PR URL). This covers BOTH `ralph-task` self-work beads AND `ralph-loop`
-   beads — the orchestrator sometimes finishes a merge without closing its bead,
-   and self-work closes are forgotten too, so a merged PR with an open bead is
-   always a missed close worth cleaning up.
-2. For each, query the PR: `gh pr view <pr> --json state,mergedAt`.
-3. If `state` is `MERGED` → close the bead automatically with the merge as
-   evidence: `bd close <id> --reason "fixed in <pr-url> (merged)"`. If the
-   bead's local PR branch still exists in the task worktree, delete it:
-   `git branch -D <branch>` (first `git checkout --detach origin/main` if it
-   is the worktree's currently checked-out branch). Then echo each closure in
-   your first response:
+- `closed (PR merged):` lists the beads ralph closed. Echo them in your first
+  response:
 
-   > **Closed merged beads (N):** ralph-xxx (PR #n) …
+  > **Closed merged beads (N):** ralph-xxx (PR #n) …
 
-4. If the PR is still `OPEN` → leave the bead open and stay silent. If it is
-   `CLOSED` (not merged) → leave the bead open and surface it for the user to
-   decide. Never close a bead whose PR has not merged.
+  If a closed bead's local PR branch still exists in the task worktree, delete
+  it: `git branch -D <branch>` (first `git checkout --detach origin/main` if it
+  is the worktree's currently checked-out branch).
+- `PR closed without merge — needs a decision:` lists beads left open because
+  their PR was closed unmerged. Surface them for the user to decide.
 
-Only `status=open` beads are touched — `in_progress` beads are being actively
-worked and are left alone. The check is bounded (open, has an external-ref),
-runs at startup only, and fires a close solely on a confirmed merge, so it never
-polls and never false-closes.
+Beads whose PR is still open are not listed, `in_progress` beads are never
+touched, and a bead is never closed unless its PR merged.
 
 <startup-context>
 {{STARTUP_CONTEXT}}

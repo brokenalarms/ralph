@@ -265,9 +265,10 @@ type interactiveSessionConfig struct {
 	// An empty result omits --model so claude uses its own default.
 	model func(config.Config) string
 	// buildPrompt returns the system prompt for the session given the
-	// resolved prompts/project/.ralph directories and the session's own
-	// worktree (workDir). The review-session builder ignores workDir.
-	buildPrompt func(promptsDir, projectDir, ralphDir, workDir string) (string, error)
+	// session's git module, the resolved prompts/project/.ralph directories
+	// and the session's own worktree (workDir). The review-session builder
+	// ignores the git module and workDir.
+	buildPrompt func(gm git.Ops, promptsDir, projectDir, ralphDir, workDir string) (string, error)
 	// extraArgs returns additional CLI args appended after the system
 	// prompt (e.g. --session-id), given the session's git module, the
 	// project's .ralph directory and the session worktree. May be nil.
@@ -344,7 +345,7 @@ func runInteractiveSession(sub config.Subcommand, log *logging.Logger, cfg inter
 		}
 	}
 
-	systemPrompt, err := cfg.buildPrompt(promptsDir, projectDir, ralphDir, workDir)
+	systemPrompt, err := cfg.buildPrompt(gm, promptsDir, projectDir, ralphDir, workDir)
 	if err != nil {
 		log.Emit(logging.Opts{Level: logging.Error}, "%v", err)
 		return 1
@@ -380,7 +381,7 @@ func handleReview(sub config.Subcommand, log *logging.Logger) int {
 	return runInteractiveSession(sub, log, interactiveSessionConfig{
 		usage: printReviewUsage,
 		model: func(c config.Config) string { return c.ReviewModel },
-		buildPrompt: func(promptsDir, projectDir, ralphDir, workDir string) (string, error) {
+		buildPrompt: func(_ git.Ops, promptsDir, projectDir, ralphDir, workDir string) (string, error) {
 			reflections, err := prompt.ReadReflections(ralphDir)
 			if err != nil {
 				log.Emit(logging.Opts{Level: logging.Warn}, "Failed to read reflections: %v", err)
@@ -511,8 +512,8 @@ func handleTask(sub config.Subcommand, log *logging.Logger) int {
 	cfg := interactiveSessionConfig{
 		usage: printTaskUsage,
 		model: func(c config.Config) string { return c.TaskModel },
-		buildPrompt: func(promptsDir, projectDir, ralphDir, workDir string) (string, error) {
-			startupCtx := preloadTaskContext(&tasks.BD{ProjectDir: projectDir}, log)
+		buildPrompt: func(gm git.Ops, promptsDir, projectDir, ralphDir, workDir string) (string, error) {
+			startupCtx := taskStartupContext(context.Background(), &tasks.BD{ProjectDir: projectDir}, gm, log)
 			systemPrompt, err := prompt.BuildTaskManagerPrompt(promptsDir, projectDir, workDir, ralphDir, startupCtx)
 			if err != nil {
 				return "", fmt.Errorf("failed to build task manager prompt: %w", err)
@@ -683,7 +684,7 @@ func readTaskIDFromState(statePath string) string {
 // SESSION-CLOSE push mandate (bd dolt push / git push) and a "use bd remember"
 // directive that contradict ralph's own rules, and the task-manager prompt
 // already supplies all of the orchestrator's bd workflow guidance.
-func preloadTaskContext(backend tasks.Backend, log *logging.Logger) string {
+func preloadTaskContext(backend tasks.Backend, closedMerged closedMergedResult, log *logging.Logger) string {
 	var parts []string
 
 	openList, openErr := backend.ListOpen()
@@ -715,6 +716,10 @@ func preloadTaskContext(backend tasks.Backend, log *logging.Logger) string {
 		log.Emit(logging.Opts{Level: logging.Warn}, "bd list %s failed, skipping skipped-beads: %v", config.TaskAssignee, ownedErr)
 	} else if skipped := tasks.SkippedTasks(openOwned); len(skipped) > 0 {
 		parts = append(parts, formatSkippedBeads(skipped))
+	}
+
+	if block := formatClosedMerged(closedMerged); block != "" {
+		parts = append(parts, block)
 	}
 
 	if len(parts) == 0 {

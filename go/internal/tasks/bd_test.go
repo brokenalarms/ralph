@@ -2894,3 +2894,29 @@ func TestBD_ListOpenByAssignee_QueriesAssigneeAndParsesMetadata(t *testing.T) {
 		t.Errorf("ListOpenByAssignee() = %+v, want %+v", open, want)
 	}
 }
+
+// Proves: the merged-but-open close check only ever sees status=open beads —
+// never in_progress ones being actively worked — and only those linked to a
+// PR via external_ref, so it cannot close a bead that has no merge evidence.
+func TestBD_ListOpenWithExternalRef_QueriesOpenOnlyAndKeepsLinkedBeads(t *testing.T) {
+	var capturedArgs []string
+	runner := func(_ context.Context, dir string, args ...string) (string, error) {
+		capturedArgs = args
+		return `[{"id":"ralph-abc","title":"Linked","external_ref":"https://github.com/o/r/pull/12"},{"id":"ralph-def","title":"Unlinked"},{"id":"ralph-ghi","title":"Empty ref","external_ref":""}]`, nil
+	}
+	b := setupBD(t, runner)
+
+	linked, err := b.ListOpenWithExternalRef()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	wantArgs := []string{"list", "--status=open", "--json", "--limit=0"}
+	if !reflect.DeepEqual(capturedArgs, wantArgs) {
+		t.Errorf("bd args = %v, want %v", capturedArgs, wantArgs)
+	}
+	want := []ExternalRefTask{{ID: "ralph-abc", Title: "Linked", ExternalRef: "https://github.com/o/r/pull/12"}}
+	if !reflect.DeepEqual(linked, want) {
+		t.Errorf("ListOpenWithExternalRef() = %+v, want %+v", linked, want)
+	}
+}

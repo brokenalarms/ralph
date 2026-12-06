@@ -67,9 +67,10 @@ type ResumeTaskResult struct {
 	ShipExisting bool
 }
 
-// parsePRNumber extracts a PR number from a URL
-// (https://github.com/owner/repo/pull/123) or a legacy gh-123 ref.
-func parsePRNumber(ref string) int {
+// PRNumberFromRef extracts a PR number from a URL
+// (https://github.com/owner/repo/pull/123) or a legacy gh-123 ref, returning
+// 0 when the ref names no PR.
+func PRNumberFromRef(ref string) int {
 	var s string
 	if strings.HasPrefix(ref, "gh-") {
 		s = strings.TrimPrefix(ref, "gh-")
@@ -104,7 +105,7 @@ func (r *repo) buildPRLink(prNumber int) *logging.Link {
 // findExistingPR returns any PR number (open, closed, or merged) for the given task.
 // Checks external-ref first, then finds any PR for the branch.
 func (r *repo) findExistingPR(ctx context.Context, meta ResumeTaskMeta) (int, bool) {
-	if num := parsePRNumber(meta.ExternalRef); num != 0 {
+	if num := PRNumberFromRef(meta.ExternalRef); num != 0 {
 		return num, true
 	}
 	if meta.Branch != "" {
@@ -127,7 +128,7 @@ func (r *repo) ResumeTask(ctx context.Context, meta ResumeTaskMeta, opts ResumeT
 	var prURLToStore string
 	if found {
 		// When found via branch (no existing external-ref), capture the URL for the loop to persist.
-		if parsePRNumber(meta.ExternalRef) == 0 && meta.Branch != "" {
+		if PRNumberFromRef(meta.ExternalRef) == 0 && meta.Branch != "" {
 			r.logger.Emit(logging.Opts{Domain: logging.Git, Link: r.buildPRLink(prNumber)}, "Found for %s (task %s) — resolving", meta.Branch, meta.TaskID)
 			prURLToStore = r.buildPRURL(prNumber)
 		}

@@ -182,7 +182,7 @@ func checkoutExistingBranch(r *repo, meta BranchTaskMeta, taskID, nextTask strin
 				return true, nil
 			}
 			r.logger.Emit(logging.Opts{Domain: logging.Git, Level: logging.Warn}, "Remote branch %s diverged from main — cleaning up", storedBranch)
-			if parsePRNumber(meta.ExternalRef) == 0 {
+			if PRNumberFromRef(meta.ExternalRef) == 0 {
 				if err := r.DeleteRemoteBranchByName(storedBranch); err != nil {
 					r.logger.Emit(logging.Opts{Domain: logging.Git, Level: logging.Warn}, "Failed to delete stale remote branch: %v", err)
 				}
