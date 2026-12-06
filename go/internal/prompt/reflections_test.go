@@ -118,26 +118,6 @@ func TestArchiveReflections_NoopWhenEmpty(t *testing.T) {
 	}
 }
 
-// Proves: BuildReviewPrompt includes the four post-mortem responsibilities
-// when reflections content is provided.
-func TestBuildReviewPrompt_PostMortemResponsibilities(t *testing.T) {
-	dir := promptsDir(t)
-	reflections := "# Task ABC\n## What was discovered\n- Found recurring pattern"
-
-	result, err := BuildReviewPrompt(dir, "/tmp/project", "/tmp/project/.ralph", reflections)
-	if err != nil {
-		t.Fatalf("BuildReviewPrompt error: %v", err)
-	}
-
-	// Verify structural properties, not prompt wording.
-	if result == "" {
-		t.Error("review prompt should not be empty")
-	}
-	if !strings.Contains(result, "Found recurring pattern") {
-		t.Error("review prompt should include the reflections content")
-	}
-}
-
 // Proves: BuildReviewPrompt includes the actual reflection content in the prompt
 // so the agent can analyze it.
 func TestBuildReviewPrompt_IncludesReflectionContent(t *testing.T) {
@@ -154,8 +134,9 @@ func TestBuildReviewPrompt_IncludesReflectionContent(t *testing.T) {
 	}
 }
 
-// Proves: BuildReviewPrompt works with empty reflections, falling back to
-// refactor-only mode.
+// Proves: BuildReviewPrompt works with empty reflections — the review
+// instructions are still assembled and the reflections placeholder is filled
+// rather than leaking through.
 func TestBuildReviewPrompt_EmptyReflections(t *testing.T) {
 	dir := promptsDir(t)
 
@@ -164,25 +145,8 @@ func TestBuildReviewPrompt_EmptyReflections(t *testing.T) {
 		t.Fatalf("BuildReviewPrompt error: %v", err)
 	}
 
-	if !strings.Contains(result, "No reflections found") {
-		t.Error("should indicate when no reflections are available")
-	}
-	if !strings.Contains(result, "Refactor Opportunities") {
-		t.Error("should still include refactor section even without reflections")
+	assertIncludesFragment(t, result, dir, "review.md")
+	if strings.Contains(result, "{{REFLECTIONS}}") {
+		t.Error("review prompt still contains unsubstituted {{REFLECTIONS}}")
 	}
 }
-
-// Proves: BuildReviewPrompt instructs the agent to create beads for approved actions.
-func TestBuildReviewPrompt_CreatesBeadsForActions(t *testing.T) {
-	dir := promptsDir(t)
-
-	result, err := BuildReviewPrompt(dir, "/tmp/project", "/tmp/project/.ralph", "some reflections")
-	if err != nil {
-		t.Fatalf("BuildReviewPrompt error: %v", err)
-	}
-
-	if !strings.Contains(result, "bd create") {
-		t.Error("review prompt should instruct creating beads for approved actions")
-	}
-}
-
