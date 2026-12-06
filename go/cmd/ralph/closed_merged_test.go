@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -37,7 +38,7 @@ func TestCloseMergedBeads_ClosesBeadWhosePRMerged(t *testing.T) {
 	backend.OpenWithExternalRef = []tasks.ExternalRefTask{{ID: "ralph-m", Title: "Merged", ExternalRef: prURLFor(1)}}
 	prs := prStateStub(git.StubPR{Number: 1, State: git.PRStateMerged})
 
-	got := closeMergedBeads(context.Background(), backend, prs, logging.New(nil))
+	got := closeMergedBeads(context.Background(), backend, prs, logging.NewWithWriter(io.Discard))
 
 	if !reflect.DeepEqual(backend.ClosedIDs, []string{"ralph-m"}) {
 		t.Fatalf("closed beads = %v, want [ralph-m]", backend.ClosedIDs)
@@ -68,7 +69,7 @@ func TestCloseMergedBeads_NeverClosesUnmergedPRs(t *testing.T) {
 		git.StubPR{Number: 3, State: git.PRStateClosed},
 	)
 
-	got := closeMergedBeads(context.Background(), backend, prs, logging.New(nil))
+	got := closeMergedBeads(context.Background(), backend, prs, logging.NewWithWriter(io.Discard))
 
 	if len(backend.ClosedIDs) != 0 {
 		t.Errorf("expected no beads closed, got %v", backend.ClosedIDs)
@@ -94,7 +95,7 @@ func TestCloseMergedBeads_UnknownStateClosesNothing(t *testing.T) {
 			backend := &testutil.TrackingBackend{}
 			backend.OpenWithExternalRef = []tasks.ExternalRefTask{{ID: "ralph-m", ExternalRef: prURLFor(1)}}
 
-			got := closeMergedBeads(context.Background(), backend, prs, logging.New(nil))
+			got := closeMergedBeads(context.Background(), backend, prs, logging.NewWithWriter(io.Discard))
 
 			if len(backend.ClosedIDs) != 0 {
 				t.Errorf("expected no beads closed, got %v", backend.ClosedIDs)
@@ -155,7 +156,7 @@ esac
 	backend := &tasks.BD{ProjectDir: t.TempDir()}
 	prs := prStateStub(git.StubPR{Number: 5, State: git.PRStateMerged})
 
-	got := taskStartupContext(context.Background(), backend, prs, logging.New(nil))
+	got := taskStartupContext(context.Background(), backend, prs, logging.NewWithWriter(io.Discard))
 
 	if !strings.Contains(got, "$ bd list\nralph-other") {
 		t.Errorf("expected bd list block without the closed bead, got %q", got)

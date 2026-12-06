@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -196,7 +197,7 @@ func TestIntegrationReal_HappyPath_SignalVerifyPushMergeClose(t *testing.T) {
 		},
 	}
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	gm := git.NewForTest(git.Config{
 		ProjectDir: setup.projectDir,
 		WorkDir:    setup.projectDir,
@@ -304,7 +305,7 @@ func TestIntegrationReal_PushSucceededPRCreationFailed_SkipsAndPreservesBranch(t
 		CreatePRViaAPIErr: errors.New("Validation Failed: base=invalid (422)"),
 	}
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	gm, workDir := withWorktree(t, setup, ghCfg, logger)
 
 	cfg := Config{
@@ -435,7 +436,7 @@ func TestIntegrationReal_PriorIterationCommit_SignalOnRetry_ShipsAndCloses(t *te
 		},
 	}
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	gm := git.NewForTest(git.Config{
 		ProjectDir: setup.projectDir,
 		WorkDir:    setup.projectDir,
@@ -742,7 +743,7 @@ func TestIntegrationReal_StackedPRSkipsMergeButCloses(t *testing.T) {
 		},
 	}
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	gm := git.NewForTest(git.Config{
 		ProjectDir: setup.projectDir,
 		WorkDir:    setup.projectDir,
@@ -965,7 +966,7 @@ func TestIntegrationReal_CIFailureTriggersFixAgent(t *testing.T) {
 		JobStepCount: 12,
 	}
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	// Build with a short CI poll timeout so the test fails fast if it
 	// somehow loses the CI failure signal — production default is 5m.
 	gm := git.NewForTest(git.Config{
@@ -1085,7 +1086,7 @@ func TestIntegrationReal_CIStepTimeout_RetriggersBeforeFixAgent(t *testing.T) {
 		},
 	}
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	gm := git.NewForTest(git.Config{
 		ProjectDir:    setup.projectDir,
 		WorkDir:       setup.projectDir,
@@ -1209,7 +1210,7 @@ func TestIntegrationReal_MergeConflictThenRetrySucceeds(t *testing.T) {
 		},
 	}
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	gm := git.NewForTest(git.Config{
 		ProjectDir: setup.projectDir,
 		WorkDir:    setup.projectDir,
@@ -1281,7 +1282,7 @@ func TestIntegrationReal_MergeConflictThenRetrySucceeds(t *testing.T) {
 func TestIntegrationReal_EvolveRebasePreservesUserCommits(t *testing.T) {
 	setup := newGitIntegrationSetup(t)
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	_, workDir := withWorktree(t, setup, git.StubGitHubConfig{Available: true}, logger)
 
 	// User commit on the worktree branch (simulates prior iteration work).
@@ -1440,7 +1441,7 @@ func TestIntegrationReal_StackContinuesAfterCIInfraFailure(t *testing.T) {
 	gitCmd(t, setup.projectDir, "git", "push", "origin", branchA)
 	gitCmd(t, setup.projectDir, "git", "checkout", "main")
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	// A's PR has zero job steps — the infra-failure signature
 	// (runner outage, billing freeze). The stub's GetJobStepCount returns 0
 	// for any PR; classification as infrastructure failure happens upstream
@@ -1513,7 +1514,7 @@ func TestIntegrationReal_BranchForTask_SetStackHeadBeforePrepare(t *testing.T) {
 	parentTip := gitOutputAt(t, setup.projectDir, "rev-parse", stackBranch)
 	gitCmd(t, setup.projectDir, "git", "checkout", "main")
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	// Seed gh stub with stackBranch's open PR so setStackHead's guard (open PR
 	// AND ahead of main) selects it as the stack head. The stack branch is
 	// cleanly ahead of main, so BranchIsAheadOfMain returns true.
@@ -1598,7 +1599,7 @@ func TestIntegrationReal_SetStackHead_AllPRsSquashMerged_StartsFromMain(t *testi
 		t.Fatalf("expected diverged branchA — ahead=%s, behind=%s", aheadOfMain, behindMain)
 	}
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	// Stub: PR for branchA is MERGED. ListOpenPRBranches returns only OPEN
 	// PRs, so the open-PR set is empty — the first setStackHead guard fails.
 	ghCfg := git.StubGitHubConfig{
@@ -1683,7 +1684,7 @@ func TestIntegrationReal_SetStackHead_MidStackMerged_TopStillAhead_ChainsOnTop(t
 	gitCmd(t, setup.projectDir, "git", "merge", "--ff-only", branchA)
 	gitCmd(t, setup.projectDir, "git", "push", "origin", "main")
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	// Stub: A is MERGED, B is OPEN. Only B appears in ListOpenPRBranches.
 	ghCfg := git.StubGitHubConfig{
 		Available: true,
@@ -1755,7 +1756,7 @@ func TestIntegrationReal_SetStackHead_TopPRClosed_OlderPRsOpen_StartsFromMain(t 
 	gitCmd(t, setup.projectDir, "git", "checkout", "main")
 	mainTip := gitOutputAt(t, setup.projectDir, "rev-parse", "main")
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	// Stub: A is OPEN, B is CLOSED. ListOpenPRBranches returns only [A] —
 	// so the top (B) fails the open-PR guard. setStackHead must not walk
 	// back to A.
@@ -1834,7 +1835,7 @@ func TestIntegrationReal_SetStackHead_TopOpenButNotAhead_StartsFromMain(t *testi
 		t.Fatalf("expected diverged branchA — ahead=%s, behind=%s", aheadOfMain, behindMain)
 	}
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	// Stub: branchA's PR is OPEN — so the first guard (open PR) passes.
 	// The second guard (ahead of main) must still reject because branchA
 	// has fallen behind main in the diverged direction.
@@ -1926,7 +1927,7 @@ func TestIntegrationReal_WorktreeScopedToTask_TeardownAfterMerge(t *testing.T) {
 		},
 	}
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	// Init creates the initial worktree; the loop will use SetupWorktree to
 	// create a second one after task1 tears down the first.
 	gm, initialWorkDir := withWorktree(t, setup, ghCfg, logger)
@@ -2063,7 +2064,7 @@ func TestIntegrationReal_WorktreePreservedOnInterrupt(t *testing.T) {
 	}
 
 	ghCfg := git.StubGitHubConfig{Available: true}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	gm, initialWorkDir := withWorktree(t, setup, ghCfg, logger)
 
 	st := state.NewStore(setup.ralphDir)

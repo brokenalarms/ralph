@@ -2,6 +2,7 @@ package loop
 
 import (
 	"context"
+	"io"
 	"testing"
 
 	"github.com/brokenalarms/ralph/internal/git"
@@ -12,7 +13,7 @@ import (
 // needs. With no task backend, the external-ref PR-recovery path is inert, so
 // these loops exercise the local-diff sources exclusively.
 func newDiffTestLoop(gm git.Ops) *Loop {
-	return New(Config{}, Modules{Git: gm, Logger: logging.New(nil)})
+	return New(Config{}, Modules{Git: gm, Logger: logging.NewWithWriter(io.Discard)})
 }
 
 // newDiffTestLoopWithRef builds a Loop whose task backend returns the given
@@ -22,7 +23,7 @@ func newDiffTestLoopWithRef(gm git.Ops, taskID, ref string) *Loop {
 	if ref != "" {
 		_ = backend.SetExternalRef(taskID, ref)
 	}
-	return New(Config{}, Modules{Git: gm, Logger: logging.New(nil), TaskBackend: backend})
+	return New(Config{}, Modules{Git: gm, Logger: logging.NewWithWriter(io.Discard), TaskBackend: backend})
 }
 
 // The local branch diff is the primary, authoritative source: even when a PR

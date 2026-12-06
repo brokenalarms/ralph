@@ -2,6 +2,7 @@ package loop
 
 import (
 	"context"
+	"io"
 	"path/filepath"
 	"testing"
 
@@ -101,7 +102,7 @@ func TestLoop_CompletedBranches_NilAfterRunStartClear(t *testing.T) {
 		State:       st,
 		Git:         git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir}),
 		TaskBackend: backend,
-		Logger:      logging.New(nil),
+		Logger:      logging.NewWithWriter(io.Discard),
 	})
 
 	branches := l.completedBranches()
@@ -124,7 +125,7 @@ func TestLoop_CompletedBranches_UsesPushedBranchesFromState(t *testing.T) {
 	cfg := Config{
 		Dirs: workctx.WorkContext{ProjectDir: dir, WorkDir: dir, RalphDir: ralphDir},
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir}),
@@ -172,7 +173,7 @@ func TestLoop_LegacyFallback_ReturnsCurrentRunBranch(t *testing.T) {
 		State:       st,
 		Git:         git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir}),
 		TaskBackend: backend,
-		Logger:      logging.New(nil),
+		Logger:      logging.NewWithWriter(io.Discard),
 	})
 
 	branches := l.completedBranches()

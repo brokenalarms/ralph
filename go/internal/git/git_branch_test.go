@@ -3,6 +3,7 @@ package git
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -290,7 +291,7 @@ func TestCheckoutExistingBranch_LocalBranchWithCommits_CheckedOut(t *testing.T) 
 	runner.On("checkout", "", nil)
 
 	r := newRepoForTest(
-		Config{ProjectDir: "/project", WorkDir: "/project/worktrees/wt1", Logger: logging.New(nil)},
+		Config{ProjectDir: "/project", WorkDir: "/project/worktrees/wt1", Logger: logging.NewWithWriter(io.Discard)},
 		nil,
 		withRunner(runner),
 		withWorktreeBranch("ralph/next"),
@@ -321,7 +322,7 @@ func TestCheckoutExistingBranch_NoStoredBranch_RenamesBranch(t *testing.T) {
 	runner.On("branch", "", nil)
 
 	r := newRepoForTest(
-		Config{ProjectDir: "/project", WorkDir: "/project/worktrees/wt1", Logger: logging.New(nil)},
+		Config{ProjectDir: "/project", WorkDir: "/project/worktrees/wt1", Logger: logging.NewWithWriter(io.Discard)},
 		nil,
 		withRunner(runner),
 		withWorktreeBranch("ralph/wip-branch"),
@@ -347,7 +348,7 @@ func TestCheckoutExistingBranch_RenameFailure_ReturnsError(t *testing.T) {
 	runner.On("branch", "", renameErr)
 
 	r := newRepoForTest(
-		Config{ProjectDir: "/project", WorkDir: "/project/worktrees/wt1", Logger: logging.New(nil)},
+		Config{ProjectDir: "/project", WorkDir: "/project/worktrees/wt1", Logger: logging.NewWithWriter(io.Discard)},
 		nil,
 		withRunner(runner),
 		withWorktreeBranch("ralph/next"),
@@ -433,7 +434,7 @@ func TestBranchForTask_UsesStoredBranchWhenRemoteEmpty(t *testing.T) {
 	runner.On("rev-list", "", nil)
 
 	r := newRepoForTest(
-		Config{ProjectDir: "/project", WorkDir: "/project/worktrees/wt1", Logger: logging.New(nil)},
+		Config{ProjectDir: "/project", WorkDir: "/project/worktrees/wt1", Logger: logging.NewWithWriter(io.Discard)},
 		newStubGitHub(StubGitHubConfig{}),
 		withRunner(runner),
 		withWorktreeBranch("ralph/wip-branch"),

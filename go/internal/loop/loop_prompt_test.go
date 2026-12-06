@@ -3,6 +3,7 @@ package loop
 import (
 	"bytes"
 	"context"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,7 +30,7 @@ func loopForPromptTest(t *testing.T, dir, ralphDir, promptsDir string, backend *
 		MaxIterations: 1,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	return New(cfg, Modules{
 		State:       st,
 		Git:         gm,
@@ -226,7 +227,7 @@ func TestLoop_TestStatusIncludedInPrompt(t *testing.T) {
 		MaxIterations: 1,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:        st,
 		Git:          gm,
@@ -320,7 +321,7 @@ func TestLoop_PrepareAndBuildPrompt_ReturnsPrompt(t *testing.T) {
 		MaxIterations: 1,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,
@@ -375,7 +376,7 @@ func TestLoop_HasProgress_LogActivityDrivesTimeout(t *testing.T) {
 			IdleProgress: 100 * time.Millisecond, // short — fires once activity seen
 		},
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,

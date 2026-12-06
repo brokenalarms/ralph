@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -71,7 +72,7 @@ func buildFinalizeSetup(t *testing.T, dir, taskID, nextTask string, backend *tes
 		AutoMerge: autoMerge,
 		Dirs:      workctx.WorkContext{ProjectDir: dir, WorkDir: dir, RalphDir: filepath.Join(dir, ".ralph")},
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,
@@ -291,7 +292,7 @@ func TestFinalizePR_MergeFailure_AppearsInCompletedTasksWithMergedFalse(t *testi
 		AutoMerge: false,
 		Dirs:      workctx.WorkContext{ProjectDir: dir, WorkDir: dir, RalphDir: filepath.Join(dir, ".ralph")},
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,
@@ -491,7 +492,7 @@ func TestFinalizePR_CIInfraFailure_ClosesBeadAndSkipsFixAgent(t *testing.T) {
 		AutoMerge: true,
 		Dirs:      workctx.WorkContext{ProjectDir: dir, WorkDir: dir, RalphDir: filepath.Join(dir, ".ralph")},
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,
@@ -619,7 +620,7 @@ func TestSkipTask_ReassignsBeadAndTracksInSession(t *testing.T) {
 	cfg := Config{
 		Dirs: workctx.WorkContext{ProjectDir: dir, WorkDir: dir, RalphDir: filepath.Join(dir, ".ralph")},
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir}),
@@ -648,7 +649,7 @@ func TestSkipTask_EmptyID(t *testing.T) {
 	cfg := Config{
 		Dirs: workctx.WorkContext{ProjectDir: dir, WorkDir: dir, RalphDir: filepath.Join(dir, ".ralph")},
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir}),
@@ -749,7 +750,7 @@ func TestCloseOrSkip_Success_PersistsCompletionAndClearsCurrentTask(t *testing.T
 		MutableBackend: testutil.MutableBackend{StubBackend: testutil.StubBackend{Remaining: 1, Total: 1}},
 	}
 	cfg := Config{Dirs: workctx.WorkContext{ProjectDir: dir, WorkDir: dir}}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir}),
@@ -797,7 +798,7 @@ func TestCloseOrSkip_DependencyBlockedFailure_SkipsWithBlockerDetail(t *testing.
 		MutableBackend: testutil.MutableBackend{StubBackend: testutil.StubBackend{Remaining: 1, Total: 1}},
 	}
 	cfg := Config{Dirs: workctx.WorkContext{ProjectDir: dir, WorkDir: dir}}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir}),
@@ -905,7 +906,7 @@ func TestFinalizePR_LocalTestFailure_LeavesBeadOpenAndOutOfStack(t *testing.T) {
 		Dirs:      workctx.WorkContext{ProjectDir: dir, WorkDir: dir, RalphDir: filepath.Join(dir, ".ralph")},
 	}
 	var buf bytes.Buffer
-	logger := logging.New(&buf)
+	logger := logging.NewWithWriter(&buf)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,

@@ -2,6 +2,7 @@ package loop
 
 import (
 	"context"
+	"io"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -75,7 +76,7 @@ func TestRunAgent_SkipsIterationWhenTaskNotReady(t *testing.T) {
 
 	runnerCallCount := 0
 	runner := &stubRunner{
-		onRun: func() { runnerCallCount++ },
+		onRun:  func() { runnerCallCount++ },
 		result: claude.Result{},
 	}
 
@@ -85,7 +86,7 @@ func TestRunAgent_SkipsIterationWhenTaskNotReady(t *testing.T) {
 		RemoteURL:  "https://github.com/owner/repo.git",
 	})
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	cfg := Config{
 		Dirs: workctx.WorkContext{
 			ProjectDir: dir,

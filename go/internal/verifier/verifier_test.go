@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -58,7 +59,7 @@ func newTestVerifierWithPrompts(t *testing.T, promptsDir string, q Querier) *Ver
 	t.Helper()
 	return New(Config{
 		PromptsDir: promptsDir,
-	}, logging.New(nil), nil, q)
+	}, logging.NewWithWriter(io.Discard), nil, q)
 }
 
 // RunBaselineTests appends the passing-tests status line from the
@@ -322,7 +323,7 @@ func TestVerifier_RunTests_CachesGreenTreeHash(t *testing.T) {
 	writeCountingMakefile(t, dir, counterFile)
 	initGitRepoForCache(t, dir)
 
-	v := New(Config{}, logging.New(nil), nil, nil)
+	v := New(Config{}, logging.NewWithWriter(io.Discard), nil, nil)
 
 	result1, _ := v.RunTests(context.Background(), dir)
 	if !result1.Passed {
@@ -366,7 +367,7 @@ func TestVerifier_RunTests_TreeChanged_RunsAgain(t *testing.T) {
 	writeCountingMakefile(t, dir, counterFile)
 	initGitRepoForCache(t, dir)
 
-	v := New(Config{}, logging.New(nil), nil, nil)
+	v := New(Config{}, logging.NewWithWriter(io.Discard), nil, nil)
 	v.RunTests(context.Background(), dir)
 
 	if err := os.WriteFile(filepath.Join(dir, "extra.txt"), []byte("data"), 0o644); err != nil {
@@ -390,7 +391,7 @@ func TestVerifier_RunTests_DirtyWorktree_RunsAgain(t *testing.T) {
 	writeCountingMakefile(t, dir, counterFile)
 	initGitRepoForCache(t, dir)
 
-	v := New(Config{}, logging.New(nil), nil, nil)
+	v := New(Config{}, logging.NewWithWriter(io.Discard), nil, nil)
 	v.RunTests(context.Background(), dir)
 
 	if err := os.WriteFile(filepath.Join(dir, "untracked.txt"), []byte("data"), 0o644); err != nil {
@@ -415,7 +416,7 @@ func TestVerifier_RunTests_WorktreeCleanCheckErrors_TreeMatches_RunsAgain(t *tes
 	writeCountingMakefile(t, dir, counterFile)
 	initGitRepoForCache(t, dir)
 
-	v := New(Config{}, logging.New(nil), nil, nil)
+	v := New(Config{}, logging.NewWithWriter(io.Discard), nil, nil)
 	result1, _ := v.RunTests(context.Background(), dir)
 	if !result1.Passed {
 		t.Fatalf("expected first run to pass, got: %+v", result1)
@@ -448,7 +449,7 @@ func TestVerifier_RunTests_FailingRun_DoesNotCache(t *testing.T) {
 	}
 	initGitRepoForCache(t, dir)
 
-	v := New(Config{}, logging.New(nil), nil, nil)
+	v := New(Config{}, logging.NewWithWriter(io.Discard), nil, nil)
 
 	result1, _ := v.RunTests(context.Background(), dir)
 	if result1.Passed {
@@ -472,7 +473,7 @@ func TestVerifier_RunTests_CacheKeyIsTreeHashNotCommitSHA(t *testing.T) {
 	writeCountingMakefile(t, dir, counterFile)
 	initGitRepoForCache(t, dir)
 
-	v := New(Config{}, logging.New(nil), nil, nil)
+	v := New(Config{}, logging.NewWithWriter(io.Discard), nil, nil)
 	v.RunTests(context.Background(), dir)
 
 	firstSHA := headSHA(t, dir)
@@ -499,7 +500,7 @@ func TestVerifier_RunBaselineTests_GreenRun_WritesCache(t *testing.T) {
 	writeCountingMakefile(t, dir, counterFile)
 	initGitRepoForCache(t, dir)
 
-	v := New(Config{}, logging.New(nil), nil, nil)
+	v := New(Config{}, logging.NewWithWriter(io.Discard), nil, nil)
 	v.RunBaselineTests(BaselineInput{Ctx: context.Background(), WorkDir: dir})
 
 	result, _ := v.RunTests(context.Background(), dir)
@@ -521,7 +522,7 @@ func TestVerifier_RunBaselineTests_CacheHit_SkipsRealRun(t *testing.T) {
 	writeCountingMakefile(t, dir, counterFile)
 	initGitRepoForCache(t, dir)
 
-	v := New(Config{}, logging.New(nil), nil, nil)
+	v := New(Config{}, logging.NewWithWriter(io.Discard), nil, nil)
 
 	first := v.RunBaselineTests(BaselineInput{Ctx: context.Background(), WorkDir: dir})
 	if !first.TestResult.Passed {
@@ -548,7 +549,7 @@ func TestVerifier_RunBaselineTests_TreeChanged_RunsAgain(t *testing.T) {
 	writeCountingMakefile(t, dir, counterFile)
 	initGitRepoForCache(t, dir)
 
-	v := New(Config{}, logging.New(nil), nil, nil)
+	v := New(Config{}, logging.NewWithWriter(io.Discard), nil, nil)
 	v.RunBaselineTests(BaselineInput{Ctx: context.Background(), WorkDir: dir})
 
 	if err := os.WriteFile(filepath.Join(dir, "extra.txt"), []byte("data"), 0o644); err != nil {
@@ -602,7 +603,7 @@ func TestVerifier_SeedGreenCache_EnablesHitWithoutPriorRunInThisInstance(t *test
 	// in for a value read out of state.json.
 	tree := treeHashForTest(t, dir)
 
-	v := New(Config{}, logging.New(nil), nil, nil)
+	v := New(Config{}, logging.NewWithWriter(io.Discard), nil, nil)
 	v.SeedGreenCache(dir, tree)
 
 	result, _ := v.RunTests(context.Background(), dir)
@@ -622,7 +623,7 @@ func TestVerifier_GreenCache_ReturnsDirAndTreeAfterGreenRun(t *testing.T) {
 	writeCountingMakefile(t, dir, counterFile)
 	initGitRepoForCache(t, dir)
 
-	v := New(Config{}, logging.New(nil), nil, nil)
+	v := New(Config{}, logging.NewWithWriter(io.Discard), nil, nil)
 
 	if gotDir, gotTree := v.GreenCache(); gotDir != "" || gotTree != "" {
 		t.Fatalf("expected empty cache before any run, got dir=%q tree=%q", gotDir, gotTree)

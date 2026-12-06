@@ -2,6 +2,7 @@ package loop
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -107,7 +108,7 @@ func TestLoop_RepeatedError_FirstIterationSkipsTask(t *testing.T) {
 		MaxIterations: 1,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:        st,
 		Git:          gm,
@@ -183,7 +184,7 @@ func TestLoop_SameReasonSkipRecurs_HaltsAppWide(t *testing.T) {
 		MaxIterations: 10,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:        st,
 		Git:          gm,
@@ -256,7 +257,7 @@ func TestLoop_RepeatedError_TwoConsecutiveIterationsHalt(t *testing.T) {
 		MaxIterations: 5,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:        st,
 		Git:          gm,
@@ -314,7 +315,7 @@ func TestCascadeSkipLimit_ConfigOverridesDefault(t *testing.T) {
 		CallsPerHour:     80,
 		CascadeSkipLimit: 1,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:        st,
 		Git:          gm,
@@ -375,7 +376,7 @@ func TestLoop_StagnationSkipsTask_ThenSameReasonRecurrenceHalts(t *testing.T) {
 		MaxIterations: 10,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:        st,
 		Git:          gm,
@@ -460,7 +461,7 @@ func TestLoop_SkipWithOpenDependents_ParksNotHalts(t *testing.T) {
 		MaxIterations: 5,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:        st,
 		Git:          gm,

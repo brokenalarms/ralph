@@ -231,6 +231,77 @@ func TestMergePathErrorsAreTyped(t *testing.T) {
 	}
 }
 
+// TestTestsDoNotUseStdoutLogger fails on any logging.New call in a _test.go
+// file. logging.New also writes every line to os.Stdout, so loop log lines
+// (and fixture text like "--- FAIL:") leak into `go test` output that fix
+// agents read; tests use logging.NewWithWriter instead.
+func TestTestsDoNotUseStdoutLogger(t *testing.T) {
+	root := moduleRoot(t)
+	fset := token.NewFileSet()
+
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() || !strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		relPath, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		f, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			return fmt.Errorf("parse %s: %w", relPath, err)
+		}
+		for _, line := range loggingNewCallLines(fset, f) {
+			t.Errorf("%s:%d: logging.New also writes to os.Stdout and leaks into go test output — use logging.NewWithWriter(w) (or io.Discard) instead", relPath, line)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk %s: %v", root, err)
+	}
+}
+
+// TestLoggingNewDetector proves the detector reports logging.New calls but not
+// logging.NewWithWriter.
+func TestLoggingNewDetector(t *testing.T) {
+	src := `package p
+func f() {
+	_ = logging.NewWithWriter(w)
+	_ = logging.` + "New" + `(nil)
+}`
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "snippet.go", src, 0)
+	if err != nil {
+		t.Fatalf("parse snippet: %v", err)
+	}
+	got := loggingNewCallLines(fset, f)
+	if len(got) != 1 || got[0] != 4 {
+		t.Fatalf("got lines %v, want [4]", got)
+	}
+}
+
+func loggingNewCallLines(fset *token.FileSet, f *ast.File) []int {
+	var lines []int
+	ast.Inspect(f, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok || sel.Sel.Name != "New" {
+			return true
+		}
+		if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Name == "logging" {
+			lines = append(lines, fset.Position(call.Pos()).Line)
+		}
+		return true
+	})
+	return lines
+}
+
 // TestUntypedErrorReturnsDetector proves the merge-path detector actually
 // fires: an inline fmt.Errorf or errors.New in a return statement is reported,
 // while %w wrapping and package-level sentinels are not.

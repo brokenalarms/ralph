@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -66,7 +67,7 @@ func TestLoop_VerificationFailureBlocksClose(t *testing.T) {
 		MaxIterations: 1,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:        st,
 		Git:          gm,
@@ -151,7 +152,7 @@ func TestLoop_VerificationPassAllowsClose(t *testing.T) {
 		MaxIterations: 5,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:        st,
 		Git:          gm,
@@ -227,7 +228,7 @@ func TestLoop_NoVerificationByDefault(t *testing.T) {
 		MaxIterations: 5,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:        st,
 		Git:          gm,
@@ -296,7 +297,7 @@ func TestLoop_CIFailureLeavesTaskOpen(t *testing.T) {
 		CallsPerHour:  80,
 		AutoMerge:     true,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:        st,
 		Git:          gm,
@@ -356,7 +357,7 @@ func TestLoop_MergeSuccessClosesTask(t *testing.T) {
 		CallsPerHour:  80,
 		AutoMerge:     true,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:        st,
 		Git:          gm,
@@ -419,7 +420,7 @@ func TestLoop_MergeEventualSuccessClosesTask(t *testing.T) {
 		CallsPerHour:  80,
 		AutoMerge:     true,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:        st,
 		Git:          gm,
@@ -484,7 +485,7 @@ func TestLoop_CIFailureExhaustsRetries(t *testing.T) {
 		AutoMerge:          true,
 		InfraRetryBackoffs: make([]time.Duration, 3),
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,
@@ -546,7 +547,7 @@ func TestLoop_UnclassifiedMergeOutcomeLeavesTaskOpen(t *testing.T) {
 		AutoMerge:     true,
 	}
 	var buf bytes.Buffer
-	logger := logging.New(&buf)
+	logger := logging.NewWithWriter(&buf)
 	l := New(cfg, Modules{
 		State:        st,
 		Git:          gm,
@@ -611,7 +612,7 @@ func TestLoop_UnclassifiedMergeOutcomeNeitherClosesNorSkips(t *testing.T) {
 		CallsPerHour:  80,
 		AutoMerge:     true,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:        st,
 		Git:          gm,
@@ -677,7 +678,7 @@ func TestLoop_BaselineTestResultsPersistedInState(t *testing.T) {
 		MaxIterations: 1,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:        st,
 		Git:          gm,
@@ -872,7 +873,7 @@ func TestRun_ConfigVerifyBypassesStartupGate(t *testing.T) {
 		MaxIterations: 1,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:        st,
 		Git:          gm,

@@ -2,6 +2,7 @@ package loop
 
 import (
 	"context"
+	"io"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -428,7 +429,7 @@ func TestLoop_IdleTimeoutTask_ParksAfterTwoAttempts(t *testing.T) {
 		RemoteURL:  "https://github.com/owner/repo.git",
 	})
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	cfg := Config{
 		Dirs: workctx.WorkContext{
 			ProjectDir: dir,

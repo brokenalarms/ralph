@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -39,7 +40,7 @@ func TestHandleSubcommand_Feedback_InvokesBDUpdateAppendNotes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	log := logging.New(nil)
+	log := logging.NewWithWriter(io.Discard)
 	sub := config.Subcommand{Name: "feedback", Dir: dir, Args: []string{"please", "fix", "the", "tests"}}
 
 	code := handleSubcommand(sub, log)
@@ -66,7 +67,7 @@ func TestPreloadTaskContext_FormatsListAndReadyOutput(t *testing.T) {
 		OpenList:  "ralph-abc: fix the thing",
 		ReadyList: "ralph-xyz: ready task",
 	}
-	log := logging.New(nil)
+	log := logging.NewWithWriter(io.Discard)
 
 	got := preloadTaskContext(backend, closedMergedResult{}, log)
 
@@ -84,7 +85,7 @@ func TestPreloadTaskContext_ReturnsEmptyWhenBackendUnavailable(t *testing.T) {
 		OpenListErr:  errBDUnavailable,
 		ReadyListErr: errBDUnavailable,
 	}
-	log := logging.New(nil)
+	log := logging.NewWithWriter(io.Discard)
 
 	got := preloadTaskContext(backend, closedMergedResult{}, log)
 
@@ -100,7 +101,7 @@ func TestPreloadTaskContext_SkipsFailedSection(t *testing.T) {
 		OpenListErr: errBDUnavailable,
 		ReadyList:   "ralph-xyz: ready task",
 	}
-	log := logging.New(nil)
+	log := logging.NewWithWriter(io.Discard)
 
 	got := preloadTaskContext(backend, closedMergedResult{}, log)
 
@@ -124,7 +125,7 @@ func TestPreloadTaskContext_AppendsAuditWindowWhenUnauditedClosuresExist(t *test
 			{ID: "ralph-self", Title: "Self work", Assignee: config.TaskAssignee, ClosedAt: now.Add(-1 * time.Hour)},
 		},
 	}
-	log := logging.New(nil)
+	log := logging.NewWithWriter(io.Discard)
 
 	got := preloadTaskContext(backend, closedMergedResult{}, log)
 
@@ -143,7 +144,7 @@ func TestPreloadTaskContext_AppendsAuditWindowWhenUnauditedClosuresExist(t *test
 // no unaudited closures exist, so the task-manager prompt stays silent.
 func TestPreloadTaskContext_OmitsAuditWindowWhenEmpty(t *testing.T) {
 	backend := &testutil.StubBackend{}
-	log := logging.New(nil)
+	log := logging.NewWithWriter(io.Discard)
 
 	got := preloadTaskContext(backend, closedMergedResult{}, log)
 
@@ -193,7 +194,7 @@ func TestPreloadTaskContext_AppendsSkippedBeadsBlock(t *testing.T) {
 		},
 	}
 
-	got := preloadTaskContext(backend, closedMergedResult{}, logging.New(nil))
+	got := preloadTaskContext(backend, closedMergedResult{}, logging.NewWithWriter(io.Discard))
 
 	want := "$ skipped-beads\n1 skipped beads awaiting triage:\n" +
 		"ralph-skip  skip_reason=verification_rejected  skip_count=3  skip_detail=AC 2 unmet  Skipped thing"
@@ -208,7 +209,7 @@ func TestPreloadTaskContext_AppendsSkippedBeadsBlock(t *testing.T) {
 // Proves: no "$ skipped-beads" block is emitted when no task-manager bead is
 // skipped, and a backend error logs a warning and omits the block.
 func TestPreloadTaskContext_OmitsSkippedBeadsWhenNoneOrError(t *testing.T) {
-	if got := preloadTaskContext(&testutil.StubBackend{}, closedMergedResult{}, logging.New(nil)); strings.Contains(got, "skipped-beads") {
+	if got := preloadTaskContext(&testutil.StubBackend{}, closedMergedResult{}, logging.NewWithWriter(io.Discard)); strings.Contains(got, "skipped-beads") {
 		t.Errorf("expected no skipped-beads section, got %q", got)
 	}
 

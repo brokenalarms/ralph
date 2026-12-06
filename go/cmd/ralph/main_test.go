@@ -94,7 +94,7 @@ func TestRun_AttachHelp(t *testing.T) {
 // Proves: `ralph attach` refuses to start when no loop is running (no PID file).
 func TestHandleAttach_RefusesWhenNoLoopRunning(t *testing.T) {
 	dir := t.TempDir()
-	log := logging.New(nil)
+	log := logging.NewWithWriter(io.Discard)
 	sub := config.Subcommand{Name: "attach", Dir: dir, Args: nil}
 	code := handleAttach(sub, log)
 	if code != 1 {
@@ -123,7 +123,7 @@ func TestRun_UnknownSubcommand(t *testing.T) {
 func TestInitTaskBackend_ErrorsWhenBDUnavailable(t *testing.T) {
 	// Remove bd from PATH so Init fails
 	cfg := config.Config{ProjectDir: t.TempDir()}
-	log := logging.New(nil)
+	log := logging.NewWithWriter(io.Discard)
 
 	t.Setenv("PATH", t.TempDir())
 
@@ -225,7 +225,7 @@ func TestPrintSummary_TaskCounts(t *testing.T) {
 		Total:     3,
 	}
 
-	log := logging.New(nil)
+	log := logging.NewWithWriter(io.Discard)
 	gm := git.New(git.Config{
 		WorkDir:    dir,
 		BaseBranch: "main",
@@ -247,7 +247,7 @@ func TestInitRalphDir_CreatesDirectory(t *testing.T) {
 
 	cfg := config.Config{ProjectDir: dir}
 
-	log := logging.New(nil)
+	log := logging.NewWithWriter(io.Discard)
 	resume, exitCode := initRalphDir(context.Background(), &cfg, ralphDir, stateFile, log)
 
 	if exitCode >= 0 {
@@ -308,7 +308,7 @@ func TestDirtyWorkingTree_HasUncommittedChanges(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "dirty.txt"), []byte("uncommitted"), 0o644)
 	runCmd(t, "git", "-C", dir, "add", "dirty.txt")
 
-	log := logging.New(nil)
+	log := logging.NewWithWriter(io.Discard)
 	gm := git.New(git.Config{
 		WorkDir:    dir,
 		RalphDir:   filepath.Join(dir, ".ralph"),
@@ -333,7 +333,7 @@ func TestInitRalphDir_DetectsResume(t *testing.T) {
 	st.Write("status", "running")
 
 	cfg := config.Config{ProjectDir: dir}
-	log := logging.New(nil)
+	log := logging.NewWithWriter(io.Discard)
 
 	resume, exitCode := initRalphDir(context.Background(), &cfg, ralphDir, stateFile, log)
 
@@ -415,7 +415,7 @@ func TestEvolveRestart_StopFileSkipsRestart(t *testing.T) {
 	stopFile := filepath.Join(ralphDir, "stop")
 	os.WriteFile(stopFile, []byte{}, 0o644)
 
-	log := logging.New(nil)
+	log := logging.NewWithWriter(io.Discard)
 
 	// evolveRestart would fail on git fetch in a non-git temp dir,
 	// so if it returns nil, the stop file short-circuited before any git ops.
@@ -442,7 +442,7 @@ func TestEvolveRestart_RemovesPIDFile(t *testing.T) {
 		t.Fatalf("Write PID file failed: %v", err)
 	}
 
-	log := logging.New(nil)
+	log := logging.NewWithWriter(io.Discard)
 
 	// Will fail at exec (nonexistent binary), but PID file should already
 	// be removed by that point.
@@ -460,7 +460,7 @@ func TestEvolveRestart_NoStopFileProceeds(t *testing.T) {
 	ralphDir := filepath.Join(dir, ".ralph")
 	os.MkdirAll(ralphDir, 0o755)
 
-	log := logging.New(nil)
+	log := logging.NewWithWriter(io.Discard)
 
 	// No stop file → should attempt exec, which fails with nonexistent binary.
 	err := evolveRestart(dir, "/nonexistent/ralph", "develop", nil, log)
@@ -482,7 +482,7 @@ func TestCleanup_InterruptedWritesStopped(t *testing.T) {
 
 	gm := git.New(git.Config{WorkDir: dir, BaseBranch: "main"})
 	backend := &testutil.StubBackend{Total: 1, Remaining: 1}
-	log := logging.New(nil)
+	log := logging.NewWithWriter(io.Discard)
 	cfg := config.Config{ProjectDir: dir, MaxIterations: 5, CallsPerHour: 80}
 
 	cleanup(cfg, gm, st, backend, ralphDir, filepath.Join(ralphDir, "plan.md"), true, log)
@@ -506,7 +506,7 @@ func TestCleanup_NotInterruptedPreservesStatus(t *testing.T) {
 
 	gm := git.New(git.Config{WorkDir: dir, BaseBranch: "main"})
 	backend := &testutil.StubBackend{Total: 3, Completed: 3}
-	log := logging.New(nil)
+	log := logging.NewWithWriter(io.Discard)
 	cfg := config.Config{ProjectDir: dir, MaxIterations: 5, CallsPerHour: 80}
 
 	cleanup(cfg, gm, st, backend, ralphDir, filepath.Join(ralphDir, "plan.md"), false, log)
@@ -531,7 +531,7 @@ func TestCleanup_PreservesCLIConfig(t *testing.T) {
 
 	gm := git.New(git.Config{WorkDir: dir, BaseBranch: "main"})
 	backend := &testutil.StubBackend{Total: 1}
-	log := logging.New(nil)
+	log := logging.NewWithWriter(io.Discard)
 	c := config.Config{ProjectDir: dir, MaxIterations: 5, CallsPerHour: 80}
 
 	cleanup(c, gm, st, backend, ralphDir, filepath.Join(ralphDir, "plan.md"), true, log)
@@ -594,7 +594,7 @@ func TestInitRalphDir_WaitAutoResetsOnCompleted(t *testing.T) {
 	st.Write("status", "completed")
 
 	cfg := config.Config{ProjectDir: dir, Wait: true}
-	log := logging.New(nil)
+	log := logging.NewWithWriter(io.Discard)
 
 	resume, exitCode := initRalphDir(context.Background(), &cfg, ralphDir, stateFile, log)
 
@@ -668,7 +668,7 @@ func TestInitRalphDir_NoWaitCompletedBlocksOnPrompt(t *testing.T) {
 	st.Write("status", "completed")
 
 	cfg := config.Config{ProjectDir: dir, Wait: false}
-	log := logging.New(nil)
+	log := logging.NewWithWriter(io.Discard)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -846,7 +846,7 @@ func TestHandleLoop_RefusesDuplicateLoop(t *testing.T) {
 	os.WriteFile(pidPath, []byte(fmt.Sprintf("%d", cmd.Process.Pid)), 0o644)
 	defer pidfile.Remove(pidPath)
 
-	log := logging.New(io.Discard)
+	log := logging.NewWithWriter(io.Discard)
 	sub := config.Subcommand{Name: "loop", Dir: dir, Args: []string{"--base-branch", "main"}}
 	code := handleLoop(sub, log)
 	if code != 1 {
@@ -957,7 +957,7 @@ func TestRunInteractiveSession_HelpFlagSkipsConfigClosures(t *testing.T) {
 		},
 	}
 
-	code := runInteractiveSession(config.Subcommand{Dir: t.TempDir(), Args: []string{"-h"}}, logging.New(nil), cfg)
+	code := runInteractiveSession(config.Subcommand{Dir: t.TempDir(), Args: []string{"-h"}}, logging.NewWithWriter(io.Discard), cfg)
 
 	if code != 0 {
 		t.Errorf("expected exit code 0 for help flag, got %d", code)
@@ -986,7 +986,7 @@ func TestRunInteractiveSession_NonGitDirSkipsConfigClosures(t *testing.T) {
 		},
 	}
 
-	code := runInteractiveSession(config.Subcommand{Dir: t.TempDir(), Args: nil}, logging.New(nil), cfg)
+	code := runInteractiveSession(config.Subcommand{Dir: t.TempDir(), Args: nil}, logging.NewWithWriter(io.Discard), cfg)
 
 	if code != 1 {
 		t.Errorf("expected exit code 1 for a non-git directory, got %d", code)
@@ -1046,7 +1046,7 @@ func TestHandleLoop_CleansUpStalePID(t *testing.T) {
 	pidPath := filepath.Join(ralphDir, "loop.pid")
 	os.WriteFile(pidPath, []byte("99999999"), 0o644)
 
-	log := logging.New(io.Discard)
+	log := logging.NewWithWriter(io.Discard)
 	sub := config.Subcommand{Name: "loop", Dir: dir, Args: []string{"--base-branch", "main"}}
 	// This will proceed past PID check but fail later (no bd, etc.) — that's fine.
 	// The point is it does NOT exit 1 with "already running".

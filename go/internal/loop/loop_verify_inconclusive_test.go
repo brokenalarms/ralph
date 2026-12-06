@@ -3,6 +3,7 @@ package loop
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -41,7 +42,7 @@ func TestRunVerifyPipeline_InconclusiveVerdict_AbortsWithoutFixOrSkip(t *testing
 			}
 			fixAgentSpawned := false
 			llmCalls := 0
-			logger := logging.New(nil)
+			logger := logging.NewWithWriter(io.Discard)
 			l := New(cfg, Modules{
 				State:       st,
 				Git:         gm,

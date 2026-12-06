@@ -3,6 +3,7 @@ package loop
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -45,7 +46,7 @@ func TestLoop_CompletionFromLiveAgentStartsVerificationWithoutIdleWait(t *testin
 	}
 
 	var agentStart time.Time
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	runner := &claude.Runner{
 		Logger: logger,
 		CmdFactory: func(cfg claude.RunConfig, raw *os.File) *exec.Cmd {

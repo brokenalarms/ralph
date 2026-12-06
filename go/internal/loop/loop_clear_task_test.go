@@ -2,6 +2,7 @@ package loop
 
 import (
 	"context"
+	"io"
 	"path/filepath"
 	"testing"
 
@@ -35,7 +36,7 @@ func clearTaskTestLoop(t *testing.T, backend tasks.Backend, gCfg git.StubRepoCon
 		MaxIterations: 10,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:        st,
 		Git:          git.NewStub(gCfg),

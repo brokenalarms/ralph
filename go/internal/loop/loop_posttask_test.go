@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -45,7 +46,7 @@ func TestLoop_CompleteTask_ClosesTask(t *testing.T) {
 		MaxIterations: 1,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,
@@ -95,7 +96,7 @@ func TestLoop_CompleteTask_VerificationFailure(t *testing.T) {
 		MaxIterations: 1,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,
@@ -138,7 +139,7 @@ func TestCompleteTask_SkippedTask_DoesNotPush(t *testing.T) {
 
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir, HeadRev: "after", Ship: git.ShipResult{PRNumber: 99}})
 	var logBuf bytes.Buffer
-	logger := logging.New(&logBuf)
+	logger := logging.NewWithWriter(&logBuf)
 	cfg := Config{
 		Dirs:          workctx.WorkContext{ProjectDir: dir, WorkDir: dir, RalphDir: ralphDir, PromptsDir: promptsDir},
 		MaxIterations: 1,
@@ -202,7 +203,7 @@ func TestLoop_ReReleasedTask_SelectedThenCompleted_PushProceeds(t *testing.T) {
 	}
 
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir, HeadRev: "after", Ship: git.ShipResult{PRNumber: 7}})
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	cfg := Config{
 		Dirs:          workctx.WorkContext{ProjectDir: dir, WorkDir: dir, RalphDir: ralphDir, PromptsDir: promptsDir},
 		MaxIterations: 5,
@@ -278,7 +279,7 @@ func TestCompleteTask_CompletesFastHappyPath(t *testing.T) {
 		MaxIterations: 1,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,
@@ -341,7 +342,7 @@ func TestLoop_PostTaskScript_RunsWithEnvVars(t *testing.T) {
 		PostTask:      scriptPath,
 		AutoMerge:     true,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,
@@ -402,7 +403,7 @@ func TestLoop_PostTaskScript_NotCalledOnRetry(t *testing.T) {
 		CallsPerHour:  80,
 		PostTask:      scriptPath,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,
@@ -440,7 +441,7 @@ func TestLoop_PostTaskScript_NonZeroExitWarns(t *testing.T) {
 	os.WriteFile(scriptPath, []byte("#!/bin/sh\nexit 1\n"), 0o755)
 
 	var logBuf bytes.Buffer
-	logger := logging.New(&logBuf)
+	logger := logging.NewWithWriter(&logBuf)
 
 	backend := &testutil.TrackingBackend{
 		MutableBackend: testutil.MutableBackend{StubBackend: testutil.StubBackend{Remaining: 1, Total: 1, NextTask: "Fix bug", NextID: "ralph-pt3"}},
@@ -495,7 +496,7 @@ func TestLoop_PostTaskScript_LogsWhenNotConfigured(t *testing.T) {
 	createPromptTemplates(t, promptsDir)
 
 	var logBuf bytes.Buffer
-	logger := logging.New(&logBuf)
+	logger := logging.NewWithWriter(&logBuf)
 
 	backend := &testutil.TrackingBackend{
 		MutableBackend: testutil.MutableBackend{StubBackend: testutil.StubBackend{Remaining: 1, Total: 1, NextTask: "Fix bug", NextID: "ralph-npt"}},
@@ -565,7 +566,7 @@ func TestLoop_PostTaskScript_CalledOnNoCommitsPath(t *testing.T) {
 		CallsPerHour:  80,
 		PostTask:      scriptPath,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,
@@ -639,7 +640,7 @@ func TestLoop_PostTaskScript_PackageJSONDetection(t *testing.T) {
 			CallsPerHour:  80,
 			AutoMerge:     true,
 		}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,
@@ -704,7 +705,7 @@ func TestCompleteTask_NotifyEnabled_SendsTaskCompleted(t *testing.T) {
 		CallsPerHour:  80,
 		Notify:        true,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,
@@ -770,7 +771,7 @@ func TestCompleteTask_NotifyDisabled_NoNotification(t *testing.T) {
 		CallsPerHour:  80,
 		Notify:        false,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,
@@ -833,7 +834,7 @@ func TestCompleteTask_NotifyOnNoCommitsPath(t *testing.T) {
 		CallsPerHour:  80,
 		Notify:        true,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,
@@ -908,7 +909,7 @@ func TestCompleteTask_MergedPath_SingleNotification(t *testing.T) {
 		Notify:        true,
 		AutoMerge:     true,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,
@@ -983,7 +984,7 @@ func TestCompleteTask_DivergedBranch_CreatesPR(t *testing.T) {
 		MaxIterations: 1,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,

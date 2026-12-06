@@ -3,6 +3,7 @@ package loop
 import (
 	"context"
 	"fmt"
+	"io"
 	"testing"
 
 	"github.com/brokenalarms/ralph/internal/git"
@@ -38,7 +39,7 @@ func newTestLoopForSelection(t *testing.T, backend *testutil.StubBackend) (*Loop
 		},
 		state:       st,
 		git:         git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir}),
-		logger:      logging.New(nil),
+		logger:      logging.NewWithWriter(io.Discard),
 		taskBackend: backend,
 	}
 	return l, dir
@@ -372,7 +373,7 @@ func TestSelectNextTask_HaltsOnInconsistentResumeState(t *testing.T) {
 				PRs:       []git.StubPR{{Number: 42, State: git.PRStateMerged}},
 			},
 		}),
-		logger:      logging.New(nil),
+		logger:      logging.NewWithWriter(io.Discard),
 		taskBackend: backend,
 	}
 

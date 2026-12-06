@@ -2,6 +2,7 @@ package loop
 
 import (
 	"context"
+	"io"
 	"path/filepath"
 	"testing"
 
@@ -25,7 +26,7 @@ func runSingleTaskLoop(t *testing.T, result claude.Result) int {
 		StubBackend: testutil.StubBackend{Remaining: 1, Total: 1, NextTask: "A task", NextID: "ralph-one"},
 	}
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	cfg := Config{
 		Dirs: workctx.WorkContext{
 			ProjectDir: dir,
@@ -63,7 +64,7 @@ func TestLoop_InterruptedTaskKeepsItsWorktree(t *testing.T) {
 func TestFinishEndedTask_TearsDownSkippedTask(t *testing.T) {
 	dir, st := setupTestDir(t)
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})
-	l := &Loop{state: st, git: gm, logger: logging.New(nil), taskBackend: &testutil.TrackingBackend{}}
+	l := &Loop{state: st, git: gm, logger: logging.NewWithWriter(io.Discard), taskBackend: &testutil.TrackingBackend{}}
 
 	l.skipTask("ralph-skip", tasks.SkipIdleTimeout, "")
 	loop := &loopState{}
@@ -83,7 +84,7 @@ func TestFinishEndedTask_TearsDownSkippedTask(t *testing.T) {
 func TestFinishEndedTask_ParkingAtSelectionKeepsWorktree(t *testing.T) {
 	dir, st := setupTestDir(t)
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})
-	l := &Loop{state: st, git: gm, logger: logging.New(nil), taskBackend: &testutil.TrackingBackend{}}
+	l := &Loop{state: st, git: gm, logger: logging.NewWithWriter(io.Discard), taskBackend: &testutil.TrackingBackend{}}
 
 	l.parkTask("ralph-done", tasks.SkipAlreadyCompleted, "")
 	l.finishEndedTask(&loopState{})
@@ -98,7 +99,7 @@ func TestFinishEndedTask_ParkingAtSelectionKeepsWorktree(t *testing.T) {
 func TestOnResumeDone_EndsTheTask(t *testing.T) {
 	dir, st := setupTestDir(t)
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})
-	l := &Loop{state: st, git: gm, logger: logging.New(nil), taskBackend: &testutil.TrackingBackend{}}
+	l := &Loop{state: st, git: gm, logger: logging.NewWithWriter(io.Discard), taskBackend: &testutil.TrackingBackend{}}
 
 	l.onResumeDone(context.Background(), "ralph-merged", "Merged task", git.ResumeTaskResult{AlreadyMerged: true})
 	l.finishEndedTask(&loopState{})

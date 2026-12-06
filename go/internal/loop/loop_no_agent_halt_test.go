@@ -2,6 +2,7 @@ package loop
 
 import (
 	"context"
+	"io"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -22,9 +23,9 @@ type alwaysNotReadyBackend struct {
 	mu sync.Mutex
 }
 
-func (b *alwaysNotReadyBackend) HasRemaining() (bool, error) { return true, nil }
+func (b *alwaysNotReadyBackend) HasRemaining() (bool, error)  { return true, nil }
 func (b *alwaysNotReadyBackend) CountRemaining() (int, error) { return 1, nil }
-func (b *alwaysNotReadyBackend) CountTotal() (int, error)    { return 1, nil }
+func (b *alwaysNotReadyBackend) CountTotal() (int, error)     { return 1, nil }
 func (b *alwaysNotReadyBackend) GetNextTaskInfo() (tasks.TaskInfo, error) {
 	return tasks.TaskInfo{ID: "task-spin", Title: "Spinning task"}, nil
 }
@@ -45,7 +46,7 @@ func TestLoop_HaltsAfterTwoConsecutiveNoAgentIterations(t *testing.T) {
 
 	runnerCallCount := 0
 	runner := &stubRunner{
-		onRun: func() { runnerCallCount++ },
+		onRun:  func() { runnerCallCount++ },
 		result: claude.Result{},
 	}
 
@@ -55,7 +56,7 @@ func TestLoop_HaltsAfterTwoConsecutiveNoAgentIterations(t *testing.T) {
 		RemoteURL:  "https://github.com/owner/repo.git",
 	})
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	cfg := Config{
 		Dirs: workctx.WorkContext{
 			ProjectDir: dir,
@@ -202,7 +203,7 @@ func TestLoop_AlreadyMergedResumeDoesNotHaltNoAgentProgress(t *testing.T) {
 		},
 	})
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	cfg := Config{
 		Dirs: workctx.WorkContext{
 			ProjectDir: dir,
@@ -273,7 +274,7 @@ func TestLoop_CounterResetsAfterAgentRun(t *testing.T) {
 		RemoteURL:  "https://github.com/owner/repo.git",
 	})
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	cfg := Config{
 		Dirs: workctx.WorkContext{
 			ProjectDir: dir,

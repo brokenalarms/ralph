@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -48,7 +49,7 @@ func TestLoop_OrchestratorMessagesUseLoopPrefix(t *testing.T) {
 			ralphDir := filepath.Join(dir, ".ralph")
 
 			var logBuf strings.Builder
-			logger := logging.New(&logBuf)
+			logger := logging.NewWithWriter(&logBuf)
 
 			gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})
 			cfg := Config{
@@ -88,7 +89,7 @@ func TestLoop_LogsTaskDescription(t *testing.T) {
 	createPromptTemplates(t, promptsDir)
 
 	var logBuf strings.Builder
-	logger := logging.New(&logBuf)
+	logger := logging.NewWithWriter(&logBuf)
 
 	backend := &testutil.StubBackend{
 		Remaining:    1,
@@ -224,7 +225,7 @@ func TestLoop_NoDescriptionOmitsLine(t *testing.T) {
 	createPromptTemplates(t, promptsDir)
 
 	var logBuf strings.Builder
-	logger := logging.New(&logBuf)
+	logger := logging.NewWithWriter(&logBuf)
 
 	backend := &testutil.StubBackend{
 		Remaining:    1,
@@ -613,7 +614,7 @@ func newHandleRunResultLoop(t *testing.T, conn Connectivity) (*Loop, string) {
 	ralphDir := filepath.Join(dir, ".ralph")
 
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	cfg := Config{
 		Dirs: workctx.WorkContext{
 			ProjectDir: dir,
@@ -822,7 +823,7 @@ func TestOnResumeDone_Merged_NotifyEnabled(t *testing.T) {
 		CallsPerHour:  80,
 		Notify:        true,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,
@@ -887,7 +888,7 @@ func TestOnResumeDone_Open_NotifyEnabled(t *testing.T) {
 		CallsPerHour:  80,
 		Notify:        true,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,
@@ -1035,7 +1036,7 @@ func TestOnResumeDone_Merged_NotifyDisabled(t *testing.T) {
 		CallsPerHour:  80,
 		Notify:        false,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,

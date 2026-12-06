@@ -1,6 +1,7 @@
 package loop
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -68,7 +69,7 @@ func TestLoop_InMemoryAttemptsNotPresentAfterReexec(t *testing.T) {
 		MaxIterations: 1,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 
 	// First iteration: record an in-memory attempt
 	l1 := New(cfg, Modules{
@@ -133,7 +134,7 @@ func TestLoop_DiskAttemptFilesIgnored(t *testing.T) {
 		MaxIterations: 1,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:        st,
 		Git:          gm,

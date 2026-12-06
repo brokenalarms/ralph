@@ -2,6 +2,7 @@ package loop
 
 import (
 	"context"
+	"io"
 	"path/filepath"
 	"testing"
 
@@ -104,7 +105,7 @@ func newFixLoopTestLoop(t *testing.T, gitCfg git.StubRepoConfig, fixRunners sequ
 	gitCfg.ProjectDir = dir
 	gitCfg.WorkDir = dir
 	gm := git.NewStub(gitCfg)
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	backend := &testutil.StubBackend{Remaining: 1, Total: 1}
 	cfg := Config{
 		Dirs:          workctx.WorkContext{ProjectDir: dir, WorkDir: dir, RalphDir: ralphDir, PromptsDir: promptsDir},
