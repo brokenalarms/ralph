@@ -392,6 +392,30 @@ func (r *Runner) checkTimeouts(cfg RunConfig, cmd *exec.Cmd, processDone chan st
 	return Result{}, false
 }
 
+// drainExitedRun scans the raw log lines written between the last poll tick
+// and process exit. An agent that ends its turn exits on its own, so its
+// final events (status, compaction, rate limit) can land after the last
+// tick; without this they would never be logged or classified.
+func (r *Runner) drainExitedRun(cfg RunConfig, logOffset *int64, runStart time.Time, rl *rateLimitLogger) Result {
+	if cfg.RawLog == "" {
+		return Result{}
+	}
+	scan := scanNewLines(cfg.RawLog, logOffset)
+	for _, status := range scan.statusEvents {
+		r.Logger.Emit(logging.Opts{Domain: logging.LLM, Model: cfg.Model},
+			"Claude system status: %s at %s", status, time.Since(runStart).Round(time.Millisecond))
+	}
+	if scan.isCompacting {
+		r.Logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Warn, Model: cfg.Model},
+			"Compaction event detected despite DISABLE_AUTO_COMPACT — context window exceeded, task too big")
+		return Result{Compacted: true}
+	}
+	if resetAt, throttled := rl.observe(r, cfg, scan.rateLimit); throttled {
+		return Result{RateLimited: true, ResetAt: resetAt}
+	}
+	return Result{}
+}
+
 // poll watches the running agent on a ticker: process exit, user feedback,
 // rate limits, compaction, and idle/wall-clock timeouts.
 func (r *Runner) poll(cmd *exec.Cmd, cfg RunConfig) Result {
@@ -436,7 +460,7 @@ func (r *Runner) poll(cmd *exec.Cmd, cfg RunConfig) Result {
 					return Result{FeedbackKill: true}
 				}
 			}
-			return Result{}
+			return r.drainExitedRun(cfg, &logOffset, runStart, &rlLogger)
 
 		case <-cfg.Ctx.Done():
 			gracefulKill(cmd, processDone)
@@ -453,7 +477,7 @@ func (r *Runner) poll(cmd *exec.Cmd, cfg RunConfig) Result {
 						return Result{FeedbackKill: true}
 					}
 				}
-				return Result{}
+				return r.drainExitedRun(cfg, &logOffset, runStart, &rlLogger)
 			}
 
 			// Scan new log lines for content activity and rate limit events.

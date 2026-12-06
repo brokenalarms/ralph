@@ -162,3 +162,40 @@ func TestFormatOutput_StructuredOutputShownAsSignal(t *testing.T) {
 		t.Errorf("unexpected line %q", got)
 	}
 }
+
+// An agent that ends its turn exits on its own, so its last events can land
+// after the final poll tick. The poll interval here is longer than the
+// process lifetime, so no tick ever scans the log: the status event is only
+// logged, and the trailing compaction only classified, if the exit path
+// drains the remaining lines.
+func TestRun_DrainsEventsWrittenJustBeforeExit(t *testing.T) {
+	dir := t.TempDir()
+	rawLog := filepath.Join(dir, "raw.log")
+	log := &testLogger{}
+	runner := Runner{Logger: log}
+
+	cfg := RunConfig{
+		WorkDir:      dir,
+		RalphDir:     dir,
+		Prompt:       "test",
+		RawLog:       rawLog,
+		PollInterval: 30 * time.Second,
+	}
+
+	result := runWithCommand(t, &runner, cfg, "sh", "-c", `printf '%s\n%s\n' "$0" "$1"`,
+		`{"type":"system","subtype":"status","status":"connected"}`,
+		`{"type":"system","subtype":"status","status":"compacting"}`)
+
+	found := false
+	for _, msg := range log.logs {
+		if strings.Contains(msg, "Claude system status") && strings.Contains(msg, "connected") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("expected the trailing status event to be logged, got: %v", log.logs)
+	}
+	if !result.Compacted {
+		t.Errorf("expected a trailing compaction event to classify the run as Compacted, got %+v", result)
+	}
+}
