@@ -917,29 +917,27 @@ func TestExecutionBD_NoBdReferences(t *testing.T) {
 	}
 }
 
-// Proves: the assembled loop-agent prompt includes bead update guard guidance
-// from bead-creation.md so loop agents must check status before any bd update.
-func TestBuildPrompt_IncludesBeadUpdateGuard(t *testing.T) {
+// Proves: iteration agents, which cannot run bd, are not sent bead-creation
+// guidance.
+func TestBuildPrompt_ExcludesBeadCreationGuidance(t *testing.T) {
+	const marker = "BEAD_CREATION_MARKER"
 	v := testVars(t)
+	v.PromptsDir = t.TempDir()
+	for _, name := range []string{"shared.md", "internal.md", "reflection.md", "signal.md", "feedback.md", "execution-bd.md"} {
+		if err := os.WriteFile(filepath.Join(v.PromptsDir, name), []byte(name), 0o644); err != nil {
+			t.Fatalf("writing %s: %v", name, err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(v.PromptsDir, "bead-creation.md"), []byte(marker), 0o644); err != nil {
+		t.Fatalf("writing bead-creation.md: %v", err)
+	}
+
 	result, err := BuildPrompt(v)
 	if err != nil {
 		t.Fatalf("BuildPrompt: %v", err)
 	}
-	lower := strings.ToLower(result)
-
-	required := []struct {
-		substr string
-		reason string
-	}{
-		{"bd show", "loop agent must run bd show before any bd update"},
-		{"never update or reopen", "loop agent must be told update and reopen are both prohibited on closed beads"},
-		{"closed", "loop agent must be warned against modifying closed beads"},
-	}
-
-	for _, tc := range required {
-		if !strings.Contains(lower, tc.substr) {
-			t.Errorf("missing %q: %s", tc.substr, tc.reason)
-		}
+	if strings.Contains(result, marker) {
+		t.Error("iteration prompt must not include bead-creation.md content")
 	}
 }
 
@@ -1245,24 +1243,6 @@ func TestBeadCreation_RequiresDiagnosisBeforeCreating(t *testing.T) {
 		if !strings.Contains(lower, tc.substr) {
 			t.Errorf("missing %q: %s", tc.substr, tc.reason)
 		}
-	}
-}
-
-// Proves: the assembled loop-agent prompt includes the diagnosis-before-creating
-// requirement from bead-creation.md so loop agents investigate before filing bugs.
-func TestBuildPrompt_IncludesDiagnosisRequirement(t *testing.T) {
-	v := testVars(t)
-	result, err := BuildPrompt(v)
-	if err != nil {
-		t.Fatalf("BuildPrompt: %v", err)
-	}
-	lower := strings.ToLower(result)
-
-	if !strings.Contains(lower, "root cause") {
-		t.Error("loop prompt must include root cause diagnosis requirement from bead-creation.md")
-	}
-	if !strings.Contains(lower, "symptom") {
-		t.Error("loop prompt must include symptom vs cause distinction from bead-creation.md")
 	}
 }
 
