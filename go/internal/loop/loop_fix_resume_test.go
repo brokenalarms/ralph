@@ -201,7 +201,9 @@ func TestPostShipFixAgents_NeverResumeASession(t *testing.T) {
 // rejects the work, the iteration's own session is resumed to repair it,
 // verification runs again, and only on a second rejection does a cold fix
 // agent take over before verification runs a third time. Each verification
-// records how many fix runs preceded it, which pins the whole ordering.
+// records how many fix runs preceded it, which pins the whole ordering. The
+// bead's effort metadata applies to the resumed session — it is the iteration
+// agent continuing its own work — but never to the cold fix agent.
 func TestLoop_RejectedIterationResumesSessionThenFallsBackToColdAgent(t *testing.T) {
 	dir, st := setupTestDir(t)
 	ralphDir := filepath.Join(dir, ".ralph")
@@ -216,6 +218,7 @@ func TestLoop_RejectedIterationResumesSessionThenFallsBackToColdAgent(t *testing
 			NextID:       "ralph-resume",
 			BackendLabel: "beads",
 		},
+		Metadata: map[string]map[string]string{"ralph-resume": {"effort": "high"}},
 	}
 	gm := git.NewStub(git.StubRepoConfig{
 		ProjectDir:     dir,
@@ -288,5 +291,11 @@ func TestLoop_RejectedIterationResumesSessionThenFallsBackToColdAgent(t *testing
 	}
 	if fixRuns[1].ResumeSessionID != "" || fixRuns[1].Model != fixLoopTestFixModel {
 		t.Errorf("second fix run must be a cold fix agent on %q, got resume %q model %q", fixLoopTestFixModel, fixRuns[1].ResumeSessionID, fixRuns[1].Model)
+	}
+	if fixRuns[0].Effort != "high" {
+		t.Errorf("resumed session must keep the bead's effort %q, got %q", "high", fixRuns[0].Effort)
+	}
+	if fixRuns[1].Effort != "" {
+		t.Errorf("cold fix agent must run without effort, got %q", fixRuns[1].Effort)
 	}
 }

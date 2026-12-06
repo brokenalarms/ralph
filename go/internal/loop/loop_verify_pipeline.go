@@ -29,6 +29,7 @@ type verifyPipelineInput struct {
 	agentSummary    string // agent's explanation (for no-code-needed verification)
 	sessionID       string // iteration agent's Claude session; the first fix attempt resumes it
 	agentModel      string // model the iteration agent ran on, reused when resuming its session
+	agentEffort     string // effort the iteration agent ran at, reused when resuming its session
 	// testOutcome is written by every testCheck in this pipeline run and read
 	// by llmVerifyCheck, so the verifier is told the latest test result.
 	testOutcome *verify.TestOutcome
@@ -202,6 +203,7 @@ func (l *Loop) testFixPlan(p verifyPipelineInput, taskAccept string, maxAttempts
 		signalTimeHead:   p.signalTimeHead,
 		resumeSessionID:  p.sessionID,
 		resumeModel:      p.agentModel,
+		resumeEffort:     p.agentEffort,
 		logDomain:        logging.Test,
 	}
 }
@@ -226,6 +228,7 @@ func (l *Loop) compileFixPlan(p verifyPipelineInput, taskAccept string, maxAttem
 		signalTimeHead:   p.signalTimeHead,
 		resumeSessionID:  p.sessionID,
 		resumeModel:      p.agentModel,
+		resumeEffort:     p.agentEffort,
 		logDomain:        logging.Build,
 	}
 }
@@ -330,6 +333,7 @@ func (l *Loop) llmVerifyFixPlan(p verifyPipelineInput, taskDesc, taskAccept stri
 		signalTimeHead:   p.signalTimeHead,
 		resumeSessionID:  p.sessionID,
 		resumeModel:      p.agentModel,
+		resumeEffort:     p.agentEffort,
 		logDomain:        logging.LLM,
 	}
 }

@@ -131,17 +131,22 @@ func readReflection(ralphDir, taskID, taskName string) string {
 }
 
 // interruptReason is why ralph killed an iteration that was working
-// correctly, worded for the resumed session's message.
+// correctly. Each reason selects the prompt fragment that explains it to the
+// resumed session.
 type interruptReason string
 
 const (
-	interruptedByFeedback   interruptReason = "user feedback was added to the issue"
-	interruptedByUsageLimit interruptReason = "a usage limit paused the session"
+	interruptedByFeedback   interruptReason = "feedback"
+	interruptedByUsageLimit interruptReason = "usage-limit"
 )
 
 // resumeInterruptedTemplate is the message sent to an iteration session that
 // is resumed after ralph interrupted it.
 const resumeInterruptedTemplate = "resume-interrupted.md"
+
+func (r interruptReason) fragmentTemplate() string {
+	return "resume-interrupted-" + string(r) + ".md"
+}
 
 // buildResumeInterruptedPrompt renders the message for the interrupted
 // session held in l.taskSessionID, carrying the task's current context — the
@@ -149,9 +154,12 @@ const resumeInterruptedTemplate = "resume-interrupted.md"
 // ok is false when the message cannot be built, in which case the iteration
 // must start cold.
 func (l *Loop) buildResumeInterruptedPrompt(taskID string) (string, bool) {
-	data, err := os.ReadFile(filepath.Join(l.cfg.Dirs.PromptsDir, resumeInterruptedTemplate))
-	if err != nil {
-		l.logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Warn}, "Reading %s: %v", resumeInterruptedTemplate, err)
+	data, ok := l.readPromptTemplate(resumeInterruptedTemplate)
+	if !ok {
+		return "", false
+	}
+	reason, ok := l.readPromptTemplate(l.taskInterruptReason.fragmentTemplate())
+	if !ok {
 		return "", false
 	}
 	taskContext, err := l.taskBackend.GetFullContext(taskID)
@@ -159,8 +167,17 @@ func (l *Loop) buildResumeInterruptedPrompt(taskID string) (string, bool) {
 		l.logger.Emit(logging.Opts{Domain: logging.Beads, Level: logging.Warn}, "GetFullContext %s: %v", taskID, err)
 		return "", false
 	}
-	p := strings.ReplaceAll(string(data), "{{INTERRUPT_REASON}}", string(l.taskInterruptReason))
+	p := strings.ReplaceAll(data, "{{INTERRUPT_REASON}}", strings.TrimSpace(reason))
 	return strings.ReplaceAll(p, "{{TASK_CONTEXT}}", taskContext), true
+}
+
+func (l *Loop) readPromptTemplate(name string) (string, bool) {
+	data, err := os.ReadFile(filepath.Join(l.cfg.Dirs.PromptsDir, name))
+	if err != nil {
+		l.logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Warn}, "Reading %s: %v", name, err)
+		return "", false
+	}
+	return string(data), true
 }
 
 // forgetInterruptedSession drops the session a later run would have resumed,

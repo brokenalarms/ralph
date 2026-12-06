@@ -73,7 +73,7 @@ type Config struct {
 	PromptsDir            string
 	RalphDir              string
 	Timeouts              claude.Timeouts
-	TestIdleTimeout           time.Duration
+	TestIdleTimeout       time.Duration
 	CompileCheckTimeout   time.Duration
 }
 
@@ -532,6 +532,7 @@ type ResumeInput struct {
 	Ctx           context.Context
 	SessionID     string
 	Model         string
+	Effort        string
 	FailureKind   string
 	FailureOutput string
 	WorkDir       string
@@ -556,6 +557,7 @@ func (v *Verifier) ResumeIterationAgent(in ResumeInput) FixAgentResult {
 		workDir:         in.WorkDir,
 		rawLogPath:      in.RawLogPath,
 		model:           in.Model,
+		effort:          in.Effort,
 		resumeSessionID: in.SessionID,
 	})
 }
@@ -700,6 +702,7 @@ type fixAgentRun struct {
 	workDir         string
 	rawLogPath      string
 	model           string
+	effort          string
 	resumeSessionID string
 }
 
@@ -722,6 +725,7 @@ func (v *Verifier) runFixAgent(run fixAgentRun) claude.Result {
 		PollInterval:    2 * time.Second,
 		Timeouts:        v.cfg.Timeouts,
 		Model:           run.model,
+		Effort:          run.effort,
 		ResumeSessionID: run.resumeSessionID,
 	})
 
