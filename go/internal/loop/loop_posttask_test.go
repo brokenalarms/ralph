@@ -538,7 +538,7 @@ func TestLoop_PostTaskScript_LogsWhenNotConfigured(t *testing.T) {
 	l.postTaskAndMaybeEvolve(context.Background(), "ralph-npt", out.prNumber, out.merged)
 
 	logOutput := logBuf.String()
-	if !strings.Contains(logOutput, "No post_task config and no ralph:post-task npm script or ralph-post-task Makefile target found — skipping post-task") {
+	if !strings.Contains(logOutput, "No post_task config and no npm script \"ralph:post-task\" or Make target ralph-post-task found — skipping post-task") {
 		t.Errorf("expected 'skipping post-task' log message mentioning both npm script and Makefile target, got: %s", logOutput)
 	}
 }

@@ -89,7 +89,9 @@ type TestCommand struct {
 
 // detectScript checks each directory in order and returns a TestCommand for
 // the first directory that contains npmScript in package.json or makeTarget
-// in a Makefile. Empty directories are skipped. Returns nil if nothing found.
+// in a Makefile. A Makefile may also spell the target as npmScript with an
+// escaped colon (ralph\:verify); makeTarget wins when both are defined.
+// Empty directories are skipped. Returns nil if nothing found.
 func detectScript(npmScript, makeTarget string, dirs ...string) *TestCommand {
 	for _, dir := range dirs {
 		if dir == "" {
@@ -100,6 +102,9 @@ func detectScript(npmScript, makeTarget string, dirs ...string) *TestCommand {
 		}
 		if hasMakeTarget(dir, makeTarget) {
 			return &TestCommand{Cmd: "make", Args: []string{makeTarget}, Dir: dir}
+		}
+		if hasEscapedMakeTarget(dir, npmScript) {
+			return &TestCommand{Cmd: "make", Args: []string{npmScript}, Dir: dir}
 		}
 	}
 	return nil
@@ -171,7 +176,7 @@ const DefaultTestIdleTimeout = 3 * time.Minute
 func RunTests(ctx context.Context, idleTimeout time.Duration, configVerify string, dirs ...string) Result {
 	tc := DetectTestCommand(configVerify, dirs...)
 	if tc == nil {
-		return Result{Passed: false, ScriptMissing: true, Reason: "no ralph:verify script found — add a \"ralph:verify\" script to package.json"}
+		return Result{Passed: false, ScriptMissing: true, Reason: "no verify command found — add npm script \"ralph:verify\" to package.json, a Make target ralph-verify to the Makefile, or verify = in .ralph/config.toml"}
 	}
 
 	command := strings.TrimRight(tc.Cmd+" "+strings.Join(tc.Args, " "), " ")
@@ -259,7 +264,7 @@ func RunPostTask(ctx context.Context, p RunPostTaskParams, taskID string, prNumb
 		}
 	}
 	if script == "" {
-		p.Logger.Emit(logging.Opts{Domain: logging.PostTask}, "No post_task config and no ralph:post-task npm script or ralph-post-task Makefile target found — skipping post-task")
+		p.Logger.Emit(logging.Opts{Domain: logging.PostTask}, "No post_task config and no npm script \"ralph:post-task\" or Make target ralph-post-task found — skipping post-task")
 		return
 	}
 	prStr := strconv.Itoa(prNumber)
@@ -301,9 +306,6 @@ func CheckCommits(headBefore, headAfter string) Result {
 }
 
 func hasMakeTarget(dir, target string) bool {
-	if !fileExists(filepath.Join(dir, "Makefile")) {
-		return false
-	}
 	data, err := os.ReadFile(filepath.Join(dir, "Makefile"))
 	if err != nil {
 		return false
@@ -314,6 +316,12 @@ func hasMakeTarget(dir, target string) bool {
 		}
 	}
 	return false
+}
+
+// hasEscapedMakeTarget matches a Makefile target whose colon is escaped
+// (ralph\:verify); make runs it as the unescaped name.
+func hasEscapedMakeTarget(dir, name string) bool {
+	return hasMakeTarget(dir, strings.ReplaceAll(name, ":", `\:`))
 }
 
 func hasNPMScript(dir, script string) bool {
