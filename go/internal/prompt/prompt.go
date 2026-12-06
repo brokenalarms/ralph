@@ -53,12 +53,8 @@ func BuildPrompt(v Vars) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	beadCreation, err := readTemplate(v.PromptsDir, "bead-creation.md")
-	if err != nil {
-		return "", err
-	}
 
-	result := shared + "\n" + internal + "\n" + reflection + "\n" + signal + "\n" + feedback + "\n" + beadCreation
+	result := shared + "\n" + internal + "\n" + reflection + "\n" + signal + "\n" + feedback
 
 	taskInstructions, err := executionInstructions(v)
 	if err != nil {
