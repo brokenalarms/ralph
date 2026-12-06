@@ -192,12 +192,19 @@ func (r *Runner) readCompletion(cfg RunConfig, runLogStart int64, result Result)
 	}
 
 	result.OnCompleteUsed = true
-	switch r.runOnCompleteWithFeedbackWatch(cfg, c) {
+	outcome := r.runOnCompleteWithFeedbackWatch(cfg, c)
+	if outcome == completionRejected && cfg.Ctx != nil && cfg.Ctx.Err() != nil {
+		outcome = completionInterrupted
+	}
+	switch outcome {
 	case completionAccepted:
 		result.Completed = true
 	case completionRejected:
 		r.Logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Warn, Model: cfg.Model}, "Verification rejected completion")
 		result.VerificationFailed = true
+	case completionInterrupted:
+		r.Logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Warn, Model: cfg.Model}, "Interrupted — completion not verified")
+		result.Interrupted = true
 	case feedbackInterrupt:
 		result.FeedbackKill = true
 	}
@@ -218,6 +225,7 @@ type onCompleteOutcome int
 const (
 	completionAccepted onCompleteOutcome = iota
 	completionRejected
+	completionInterrupted
 	feedbackInterrupt
 )
 
