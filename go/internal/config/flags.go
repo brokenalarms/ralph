@@ -649,7 +649,7 @@ var Flags = []FlagDef{
 	},
 	{
 		Help:      "Model for LLM verification (first attempt)",
-		Default:   ModelSonnet,
+		Default:   ModelHaiku,
 		ConfigKey: "verify_model",
 		Kind:      KindString,
 		Apply: func(cfg *Config, val string) error {
@@ -660,7 +660,7 @@ var Flags = []FlagDef{
 	},
 	{
 		Help:      "Model for LLM verification escalation (subsequent attempts)",
-		Default:   ModelOpus,
+		Default:   ModelSonnet,
 		ConfigKey: "verify_escalation_model",
 		Kind:      KindString,
 		Apply: func(cfg *Config, val string) error {

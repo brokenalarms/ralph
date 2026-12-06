@@ -123,8 +123,8 @@ max_iterations = 0
 calls_per_hour = 80
 test_timeout = "5m"
 working_model = "sonnet"
-verify_model = "sonnet"
-verify_escalation_model = "opus"
+verify_model = "haiku"
+verify_escalation_model = "sonnet"
 fix_model = "opus"
 qos_clamp = "utility"
 ```
@@ -157,8 +157,8 @@ Ralph assigns models per role, configured in `.ralph/config.toml` as bare tier a
 | Role | Config key | Default | What it runs | Escalation |
 |---|---|---|---|---|
 | Working agent | `working_model` | sonnet | The main agent working each iteration | Overridable per bead (see below) |
-| Verifier | `verify_model` | sonnet | LLM diff-vs-acceptance-criteria review, first attempt | Escalates to `verify_escalation_model` on subsequent attempts |
-| Verifier (escalated) | `verify_escalation_model` | opus | LLM verification, attempts after the first | — |
+| Verifier | `verify_model` | haiku | LLM diff-vs-acceptance-criteria review, first attempt | Escalates to `verify_escalation_model` on subsequent attempts |
+| Verifier (escalated) | `verify_escalation_model` | sonnet | LLM verification, attempts after the first | — |
 | Fix agent | `fix_model` | opus | Test/compile/verify/CI/Copilot/conflict repairs | Runs at `fix_model` from its first attempt, no lower-tier warm-up |
 | Task manager | `task_model` | unset | The interactive `ralph task` session | Unset leaves the model to Claude's own configured default |
 | Reviewer | `review_model` | unset | The interactive `ralph review` session | Unset leaves the model to Claude's own configured default |
@@ -174,7 +174,7 @@ Tests run via the project's `ralph:verify` script — a package.json script or M
 After the agent signals completion:
 
 1. **Test suite** — the full `ralph:verify` suite must pass. If it fails, a fix agent is spawned to address the failures (up to 3 retries).
-2. **LLM diff review** — sonnet reviews the diff against the bead's acceptance criteria. If rejected, a fix agent addresses the issues (up to 3 retries, escalating to opus).
+2. **LLM diff review** — haiku reviews the diff against the bead's acceptance criteria. If rejected, a fix agent addresses the issues (up to 3 retries, escalating to sonnet).
 
 Green test runs are cached by git tree hash: a run on a tree that already passed is skipped instead of re-executed, and the cache persists in `state.json` across iterations. Because squash-merging preserves the verified tree, the baseline check after a merge is normally a cache hit — only a genuine tree change (agent or fix-agent commits, or another change landing on the base) triggers a real run. The first iteration of a fresh session always runs the suite to capture the starting state of the world.
 
