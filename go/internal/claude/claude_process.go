@@ -126,7 +126,7 @@ func (r *Runner) Run(cfg RunConfig) (Result, error) {
 	r.mu.Unlock()
 
 	// Poll for signals or process exit.
-	result := r.poll(cmd, cfg)
+	result := r.poll(cmd, cfg, runLogStart)
 
 	// Stop streaming goroutines and drain remaining output.
 	r.StopStreaming()

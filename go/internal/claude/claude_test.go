@@ -648,7 +648,7 @@ func TestPoll_OversizedRawLogLineDoesNotBreakIdleDetection(t *testing.T) {
 	go func() {
 		// Normal activity line, written after poll has seeded its raw-log read
 		// offset (short elapsed wait, not a bare sleep) so the line is scanned.
-		waitElapsed(t, time.Now(), 30*time.Millisecond, "poll to seed raw-log offset")
+		waitPollStarted(t, rawLog)
 		f, _ := os.OpenFile(rawLog, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 		fmt.Fprintln(f, `{"type":"content_block_start","content_block":{"type":"text"}}`)
 		f.Close()
@@ -718,7 +718,7 @@ func TestRun_LogsSystemStatusEvents(t *testing.T) {
 	// scans new lines (logging the status) while the agent is still running, so
 	// the status is logged before the run ends — no second delay.
 	go func() {
-		waitElapsed(t, time.Now(), 50*time.Millisecond, "poll to seed raw-log offset")
+		waitPollStarted(t, rawLog)
 		f, _ := os.OpenFile(rawLog, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 		fmt.Fprintln(f, `{"type":"system","subtype":"status","status":"connected"}`)
 		f.Close()
@@ -765,7 +765,7 @@ func TestRun_CompactingEventKillsAgent(t *testing.T) {
 	// (short elapsed wait, not a bare sleep), so the line is scanned rather than
 	// skipped.
 	go func() {
-		waitElapsed(t, time.Now(), 50*time.Millisecond, "poll to seed raw-log offset")
+		waitPollStarted(t, rawLog)
 		f, _ := os.OpenFile(rawLog, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 		fmt.Fprintln(f, `{"type":"system","subtype":"status","status":"compacting"}`)
 		f.Close()
@@ -1068,7 +1068,7 @@ func TestPoll_ProgressTimeoutShorterThanDefault(t *testing.T) {
 	// output. This causes activitySeen to flip true, switching the idle timer to
 	// IdleTimeoutProgress (200ms) instead of IdleTimeout (5s).
 	go func() {
-		waitElapsed(t, time.Now(), 60*time.Millisecond, "poll to seed raw-log offset")
+		waitPollStarted(t, rawLog)
 		os.WriteFile(rawLog, []byte("agent output line\n"), 0o644)
 	}()
 
@@ -1405,7 +1405,7 @@ func TestPoll_ThrottledRateLimitEventKillsSession(t *testing.T) {
 	// (short elapsed wait, not a bare sleep) so it is scanned before the process
 	// exits.
 	go func() {
-		waitElapsed(t, time.Now(), 80*time.Millisecond, "poll to seed raw-log offset")
+		waitPollStarted(t, rawLog)
 		f, _ := os.OpenFile(rawLog, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 		fmt.Fprintf(f, `{"type":"rate_limit_event","rate_limit_info":{"status":"throttled","resetsAt":%d,"rateLimitType":"daily","utilization":1.0}}%s`, resetsAt, "\n")
 		f.Close()
@@ -1496,7 +1496,7 @@ func TestPoll_RateLimitAllowedBackIn_LogsOnce(t *testing.T) {
 	// poll iteration before the allowed event is written. Both replace bare
 	// sleeps with elapsed-time observables.
 	go func() {
-		waitElapsed(t, time.Now(), 60*time.Millisecond, "poll to seed raw-log offset")
+		waitPollStarted(t, rawLog)
 		f, _ := os.OpenFile(rawLog, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 		fmt.Fprintf(f, `{"type":"rate_limit_event","rate_limit_info":{"status":"allowed_warning","resetsAt":%d,"rateLimitType":"five_hour","utilization":1.0,"isUsingOverage":false}}`+"\n", resetsAt)
 		f.Close()
@@ -1556,7 +1556,7 @@ func TestPoll_RateLimitConsumingExtendedUsage_LogsOnce(t *testing.T) {
 	// poll iteration before the allowed event is written. Both replace bare
 	// sleeps with elapsed-time observables.
 	go func() {
-		waitElapsed(t, time.Now(), 60*time.Millisecond, "poll to seed raw-log offset")
+		waitPollStarted(t, rawLog)
 		f, _ := os.OpenFile(rawLog, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 		fmt.Fprintf(f, `{"type":"rate_limit_event","rate_limit_info":{"status":"allowed_warning","resetsAt":%d,"rateLimitType":"five_hour","utilization":1.0,"isUsingOverage":false}}`+"\n", warningResetsAt)
 		f.Close()
@@ -1615,7 +1615,7 @@ func TestPoll_RateLimitNowUsingOverage_LogsOnce(t *testing.T) {
 	// its own poll iteration before the overage event is written. Both replace
 	// bare sleeps with elapsed-time observables.
 	go func() {
-		waitElapsed(t, time.Now(), 60*time.Millisecond, "poll to seed raw-log offset")
+		waitPollStarted(t, rawLog)
 		f, _ := os.OpenFile(rawLog, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 		fmt.Fprintf(f, `{"type":"rate_limit_event","rate_limit_info":{"status":"allowed_warning","resetsAt":%d,"rateLimitType":"five_hour","utilization":1.0,"isUsingOverage":false}}`+"\n", resetsAt)
 		f.Close()
@@ -1813,12 +1813,13 @@ func TestStopProcessGroup_NilCmd(t *testing.T) {
 
 // --- Test helpers ---
 
-// waitPollStarted blocks until runWithCommand has created the raw log — the
-// observable precondition that the poll loop is about to begin — removing the
-// need for an arbitrary startup delay before a producer goroutine acts.
+// waitPollStarted blocks until runWithCommand has captured the run's raw-log
+// offset and started the process (it then writes the ".started" marker). A
+// producer goroutine that appended to the raw log any earlier would have its
+// lines counted as pre-run content and skipped.
 func waitPollStarted(t *testing.T, rawLog string) {
 	t.Helper()
-	testutil.WaitForSignalFile(t, 2*time.Second, rawLog)
+	testutil.WaitForSignalFile(t, 2*time.Second, rawLog+".started")
 }
 
 // waitElapsed blocks until at least d has passed since start. Use it to model a
@@ -1899,7 +1900,11 @@ func runWithCommand(t *testing.T, r *Runner, cfg RunConfig, name string, args ..
 		t.Fatal(err)
 	}
 
-	result := r.poll(cmd, cfg)
+	// The run's log offset is captured and the process is running: only now
+	// may test goroutines append to the raw log (see waitPollStarted).
+	os.WriteFile(cfg.RawLog+".started", nil, 0o644)
+
+	result := r.poll(cmd, cfg, runLogStart)
 
 	_ = cmd.Wait()
 
@@ -2500,7 +2505,7 @@ func TestPoll_HeartbeatEmittedDuringQuietRun(t *testing.T) {
 	// heartbeat interval — the quiet window during which a heartbeat must fire is
 	// itself an elapsed-time observable — before signaling completion.
 	go func() {
-		waitElapsed(t, time.Now(), 30*time.Millisecond, "poll to seed raw-log offset")
+		waitPollStarted(t, rawLog)
 		f, _ := os.OpenFile(rawLog, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 		fmt.Fprintln(f, `{"type":"content_block_delta","delta":{"text":"Investigating the bug"}}`)
 		f.Close()
@@ -2589,7 +2594,7 @@ func TestPoll_HeartbeatReportsIdleKillCountdown(t *testing.T) {
 	// the run is not killed) before completing. Both the seed wait and the quiet
 	// window are elapsed-time observables rather than bare sleeps.
 	go func() {
-		waitElapsed(t, time.Now(), 30*time.Millisecond, "poll to seed raw-log offset")
+		waitPollStarted(t, rawLog)
 		f, _ := os.OpenFile(rawLog, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 		fmt.Fprintln(f, `{"type":"content_block_delta","delta":{"text":"thinking"}}`)
 		f.Close()

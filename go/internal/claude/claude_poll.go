@@ -417,8 +417,9 @@ func (r *Runner) drainExitedRun(cfg RunConfig, logOffset *int64, runStart time.T
 }
 
 // poll watches the running agent on a ticker: process exit, user feedback,
-// rate limits, compaction, and idle/wall-clock timeouts.
-func (r *Runner) poll(cmd *exec.Cmd, cfg RunConfig) Result {
+// rate limits, compaction, and idle/wall-clock timeouts. logStart is the raw
+// log offset where this run's output begins.
+func (r *Runner) poll(cmd *exec.Cmd, cfg RunConfig, logStart int64) Result {
 	if cfg.Ctx == nil {
 		cfg.Ctx = context.Background()
 	}
@@ -435,13 +436,10 @@ func (r *Runner) poll(cmd *exec.Cmd, cfg RunConfig) Result {
 
 	heartbeatInterval := clampHeartbeatInterval(cfg)
 
-	// Seed the log offset so we only scan lines written during this session.
-	var logOffset int64
-	if cfg.RawLog != "" {
-		if info, err := os.Stat(cfg.RawLog); err == nil {
-			logOffset = info.Size()
-		}
-	}
+	// Scan only lines written during this run. logStart is the raw log's
+	// size captured before the process started; seeding from the size at
+	// this point instead would skip whatever a fast agent wrote first.
+	logOffset := logStart
 
 	// Watch for process exit in a goroutine so we don't block on ticker.
 	go func() {
