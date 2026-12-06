@@ -124,7 +124,7 @@ func TestOnSignal_LLMReject_ExhaustsRetries_SkipsTask(t *testing.T) {
 	}
 }
 
-// First LLM verification attempt uses haiku; subsequent attempts escalate to sonnet.
+// First LLM verification attempt uses sonnet; subsequent attempts escalate to opus.
 func TestOnSignal_LLMVerify_ModelEscalation(t *testing.T) {
 	dir, st := setupTestDir(t)
 	ralphDir := filepath.Join(dir, ".ralph")
@@ -174,14 +174,14 @@ func TestOnSignal_LLMVerify_ModelEscalation(t *testing.T) {
 	if len(modelsUsed) != 3 {
 		t.Fatalf("expected 3 LLM calls, got %d", len(modelsUsed))
 	}
-	if modelsUsed[0] != verify.ModelHaiku {
-		t.Errorf("attempt 1: expected %s (haiku), got %s", verify.ModelHaiku, modelsUsed[0])
+	if modelsUsed[0] != verify.ModelSonnet {
+		t.Errorf("attempt 1: expected %s (sonnet), got %s", verify.ModelSonnet, modelsUsed[0])
 	}
-	if modelsUsed[1] != verify.ModelSonnet {
-		t.Errorf("attempt 2: expected %s (sonnet escalation), got %s", verify.ModelSonnet, modelsUsed[1])
+	if modelsUsed[1] != verify.ModelOpus {
+		t.Errorf("attempt 2: expected %s (opus escalation), got %s", verify.ModelOpus, modelsUsed[1])
 	}
-	if modelsUsed[2] != verify.ModelSonnet {
-		t.Errorf("attempt 3: expected %s (sonnet escalation), got %s", verify.ModelSonnet, modelsUsed[2])
+	if modelsUsed[2] != verify.ModelOpus {
+		t.Errorf("attempt 3: expected %s (opus escalation), got %s", verify.ModelOpus, modelsUsed[2])
 	}
 }
 
