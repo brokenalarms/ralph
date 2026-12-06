@@ -49,7 +49,7 @@ architectural or refactoring tasks.
 ```
 cmd/ralph/
   main.go              — entry point, flag parsing, subcommand dispatch
-  helpers.go           — evolve restart, signal file cleanup
+  helpers.go           — evolve restart, stop/stream-task file cleanup
   prompts/             — embedded prompt templates (source of truth)
 
 internal/

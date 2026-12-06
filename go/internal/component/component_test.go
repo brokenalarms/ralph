@@ -10,7 +10,7 @@ func TestDetectComponent_LoopKeywords(t *testing.T) {
 		desc  string
 	}{
 		{"force-reset worktree after merge", ""},
-		{"fix signal file cleanup", "The .signal_complete file persists"},
+		{"fix signal file cleanup", "The stop file persists"},
 		{"verification gate timeout", ""},
 		{"auto-resolve rebase conflicts", ""},
 		{"evolve restart after rebuild", ""},

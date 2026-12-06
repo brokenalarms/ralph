@@ -308,108 +308,20 @@ func clampHeartbeatInterval(cfg RunConfig) time.Duration {
 	return heartbeatInterval
 }
 
-// checkSignals inspects signal files for one poll tick: task pickup, user
-// feedback (checked first — a deliberate human override), no-code-needed,
-// and completion. Any signal that ends the run performs the graceful kill
-// itself. Returns the terminal Result and done=true when poll should
-// return immediately. When done is false, retryTick=true means a
-// completion signal was rejected by OnSignal verification (already
-// cleared) and poll should skip straight to the next tick without running
-// heartbeat/timeout checks this iteration — matching the rest of the
-// signal-detection block, which never reaches those checks either.
-func (r *Runner) checkSignals(cfg RunConfig, cmd *exec.Cmd, processDone chan struct{}, taskLogged *bool) (result Result, done bool, retryTick bool) {
-	// Detect task pickup — the stream formatter already emits
-	// "[signal] current_task: ..." in real-time, so we only set the
-	// flag and fire the callback here, no duplicate log line.
-	if !*taskLogged && hasSignal(cfg.Signals.CurrentTask) {
-		desc := readFirstLine(cfg.Signals.CurrentTask)
-		if desc != "" {
-			*taskLogged = true
-			if r.OnTaskDetected != nil {
-				r.OnTaskDetected(desc)
-			}
-		}
+// checkFeedback kills the agent when the user feedback file appears — a
+// deliberate human override that restarts the agent with the feedback on the
+// bead. Returns done=true when the run should end.
+func (r *Runner) checkFeedback(cfg RunConfig, cmd *exec.Cmd, processDone chan struct{}) (Result, bool) {
+	if cfg.FeedbackFile == "" {
+		return Result{}, false
 	}
-
-	// Check for user feedback signal FIRST — it's a deliberate
-	// human override and must take priority over completion signals.
-	// Content is already on the bead via bd update --append-notes.
-	if cfg.FeedbackFile != "" {
-		if _, err := os.Stat(cfg.FeedbackFile); err == nil {
-			os.Remove(cfg.FeedbackFile)
-			r.Logger.Emit(logging.Opts{Domain: logging.LLM, Model: cfg.Model}, "Feedback signal detected — restarting agent")
-			gracefulKill(cmd, processDone)
-			return Result{FeedbackKill: true}, true, false
-		}
+	if _, err := os.Stat(cfg.FeedbackFile); err != nil {
+		return Result{}, false
 	}
-
-	// Detect no-code-needed signal: agent confirmed no code changes
-	// required (bug already fixed, not a bug, etc.). Bypasses
-	// OnSignal verification — no commit check applies.
-	if cfg.Signals.NoCodeNeeded != "" && hasSignal(cfg.Signals.NoCodeNeeded) {
-		summary := readFirstLine(cfg.Signals.NoCodeNeeded)
-		if summary == "" {
-			summary = "confirmed no code changes needed"
-		}
-		if cfg.TaskID != "" {
-			r.Logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Success, Model: cfg.Model}, "%s: %s", cfg.TaskID, summary)
-		} else {
-			r.Logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Success, Model: cfg.Model}, "%s", summary)
-		}
-		waitForOutputSettle(cfg.RawLog, processDone)
-		gracefulKill(cmd, processDone)
-		return Result{
-			SignalDetected: true,
-			NoCodeNeeded:   true,
-			TaskDesc:       readFirstLine(cfg.Signals.CurrentTask),
-			Summary:        summary,
-		}, true, false
-	}
-
-	// Detect completion.
-	if hasSignal(cfg.Signals.Complete) || hasSignal(cfg.Signals.AllComplete) {
-		summary := readSignalSummary(cfg.Signals)
-		if summary == "" {
-			summary = "task done"
-		}
-		if cfg.TaskID != "" {
-			r.Logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Success, Model: cfg.Model}, "%s completed: %s", cfg.TaskID, summary)
-		} else {
-			r.Logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Success, Model: cfg.Model}, "Completed: %s", summary)
-		}
-
-		// If OnSignal is set, let the orchestrator verify before accepting.
-		// Run in a goroutine so we can still detect feedback during
-		// long-running verification (tests, LLM review, fix agents).
-		if cfg.OnSignal != nil {
-			accepted := r.runOnSignalWithFeedbackWatch(cfg, cmd, processDone, summary)
-			if accepted == feedbackInterrupt {
-				return Result{FeedbackKill: true}, true, false
-			}
-			if accepted == signalRejected {
-				r.Logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Warn, Model: cfg.Model}, "Verification rejected signal — agent continues")
-				clearSignals(cfg.Signals)
-				return Result{}, false, true
-			}
-		}
-
-		// Wait for the agent to finish its final output before killing.
-		// The signal file is often written before the agent's completion
-		// message appears in the log; killing immediately truncates it.
-		waitForOutputSettle(cfg.RawLog, processDone)
-
-		gracefulKill(cmd, processDone)
-
-		return Result{
-			SignalDetected: true,
-			AllComplete:    hasSignal(cfg.Signals.AllComplete),
-			OnSignalUsed:   cfg.OnSignal != nil,
-			TaskDesc:       readFirstLine(cfg.Signals.CurrentTask),
-			Summary:        summary,
-		}, true, false
-	}
-
-	return Result{}, false, false
+	os.Remove(cfg.FeedbackFile)
+	r.Logger.Emit(logging.Opts{Domain: logging.LLM, Model: cfg.Model}, "Feedback signal detected — restarting agent")
+	gracefulKill(cmd, processDone)
+	return Result{FeedbackKill: true}, true
 }
 
 // emitHeartbeat logs a liveness line when loop.log has shown nothing for
@@ -480,7 +392,8 @@ func (r *Runner) checkTimeouts(cfg RunConfig, cmd *exec.Cmd, processDone chan st
 	return Result{}, false
 }
 
-// poll checks for process exit and signal files on a ticker.
+// poll watches the running agent on a ticker: process exit, user feedback,
+// rate limits, compaction, and idle/wall-clock timeouts.
 func (r *Runner) poll(cmd *exec.Cmd, cfg RunConfig) Result {
 	if cfg.Ctx == nil {
 		cfg.Ctx = context.Background()
@@ -488,7 +401,6 @@ func (r *Runner) poll(cmd *exec.Cmd, cfg RunConfig) Result {
 	ticker := time.NewTicker(cfg.PollInterval)
 	defer ticker.Stop()
 
-	taskLogged := false
 	activitySeen := false
 	lastActivity := time.Now()
 	lastEmit := time.Now()
@@ -576,63 +488,14 @@ func (r *Runner) poll(cmd *exec.Cmd, cfg RunConfig) Result {
 				}
 			}
 
-			if res, done, retryTick := r.checkSignals(cfg, cmd, processDone, &taskLogged); done {
+			if res, done := r.checkFeedback(cfg, cmd, processDone); done {
 				return res
-			} else if retryTick {
-				continue
 			}
 
 			r.emitHeartbeat(cfg, heartbeatInterval, lastActivity, &lastEmit, activitySeen, latestActivity)
 
 			if res, handled := r.checkTimeouts(cfg, cmd, processDone, runStart, lastActivity, activitySeen); handled {
 				return res
-			}
-		}
-	}
-}
-
-// onSignalOutcome describes the result of running OnSignal with feedback monitoring.
-type onSignalOutcome int
-
-const (
-	signalAccepted    onSignalOutcome = iota // OnSignal returned true
-	signalRejected                           // OnSignal returned false
-	feedbackInterrupt                        // feedback file appeared during OnSignal
-)
-
-// runOnSignalWithFeedbackWatch runs the OnSignal callback in a goroutine while
-// polling for feedback. If a feedback file appears while OnSignal is executing
-// (e.g. during test suite, LLM verification, or fix agent execution), the
-// agent is killed immediately and feedbackInterrupt is returned.
-func (r *Runner) runOnSignalWithFeedbackWatch(cfg RunConfig, cmd *exec.Cmd, processDone <-chan struct{}, summary string) onSignalOutcome {
-	if cfg.FeedbackFile == "" {
-		if cfg.OnSignal(summary) {
-			return signalAccepted
-		}
-		return signalRejected
-	}
-
-	done := make(chan bool, 1)
-	go func() {
-		done <- cfg.OnSignal(summary)
-	}()
-
-	ticker := time.NewTicker(cfg.PollInterval)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case accepted := <-done:
-			if accepted {
-				return signalAccepted
-			}
-			return signalRejected
-		case <-ticker.C:
-			if _, err := os.Stat(cfg.FeedbackFile); err == nil {
-				os.Remove(cfg.FeedbackFile)
-				r.Logger.Emit(logging.Opts{Domain: logging.LLM, Model: cfg.Model}, "Feedback signal detected — restarting agent")
-				gracefulKill(cmd, processDone)
-				return feedbackInterrupt
 			}
 		}
 	}

@@ -103,12 +103,12 @@ func TestCompleteTask_PRStateMerged_ClearsCurrentTask(t *testing.T) {
 	l, st := clearTaskTestLoop(t, backend, gCfg)
 	st.BeginIteration("ralph-xyz", "Fix auth", 0)
 
-	// headBefore == HeadRev → no-commits path; OnSignalUsed skips verification.
+	// headBefore == HeadRev → no-commits path; OnCompleteUsed skips verification.
 	l.completeTask(context.Background(), completeTaskParams{
 		taskID:     "ralph-xyz",
 		nextTask:   "Fix auth",
 		headBefore: "abc123",
-		result:     claude.Result{OnSignalUsed: true},
+		result:     claude.Result{OnCompleteUsed: true},
 	})
 
 	assertCurrentTaskCleared(t, st)
@@ -128,7 +128,7 @@ func TestCompleteTask_NoCommitsNoExistingPR_ClearsCurrentTask(t *testing.T) {
 		taskID:     "ralph-xyz",
 		nextTask:   "Fix auth",
 		headBefore: "abc123",
-		result:     claude.Result{OnSignalUsed: true},
+		result:     claude.Result{OnCompleteUsed: true},
 	})
 
 	assertCurrentTaskCleared(t, st)
@@ -156,7 +156,7 @@ func TestCompleteTask_CIInfraFailure_ClearsCurrentTask(t *testing.T) {
 	l.completeTask(context.Background(), completeTaskParams{
 		taskID:   "ralph-xyz",
 		nextTask: "Fix auth",
-		result:   claude.Result{OnSignalUsed: true},
+		result:   claude.Result{OnCompleteUsed: true},
 	})
 
 	assertCurrentTaskCleared(t, st)
@@ -178,7 +178,7 @@ func TestCompleteTask_MainClose_ClearsCurrentTask(t *testing.T) {
 	l.completeTask(context.Background(), completeTaskParams{
 		taskID:   "ralph-xyz",
 		nextTask: "Fix auth",
-		result:   claude.Result{OnSignalUsed: true},
+		result:   claude.Result{OnCompleteUsed: true},
 	})
 
 	assertCurrentTaskCleared(t, st)

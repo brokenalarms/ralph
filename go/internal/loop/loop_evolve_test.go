@@ -88,7 +88,7 @@ func TestLoop_EvolveRestartsAfterMerge(t *testing.T) {
 
 			l.runner = &stubRunner{
 				onRun:  func() { gm.CommitAll("simulated agent commit") },
-				result: claude.Result{SignalDetected: true},
+				result: claude.Result{Completed: true},
 			}
 
 			err := l.Run(context.Background())
@@ -163,7 +163,7 @@ func TestLoop_EvolveRestartsOnNoCommitsWhenBinaryChanged(t *testing.T) {
 	})
 
 	// Agent signals completion but makes no commits.
-	l.runner = &stubRunner{result: claude.Result{SignalDetected: true}}
+	l.runner = &stubRunner{result: claude.Result{Completed: true}}
 
 	err := l.Run(context.Background())
 	if err != nil {
@@ -230,7 +230,7 @@ func TestLoop_EvolveNoRestartOnUnchangedBinary(t *testing.T) {
 
 	l.runner = &stubRunner{
 		onRun:  func() { gm.CommitAll("simulated agent commit") },
-		result: claude.Result{SignalDetected: true},
+		result: claude.Result{Completed: true},
 	}
 
 	_ = l.Run(context.Background())
@@ -323,7 +323,7 @@ func TestLoop_EvolveStackedCloseRestartsOnBinaryChange(t *testing.T) {
 
 	l.runner = &stubRunner{
 		onRun:  func() { gm.CommitAll("stacked commit") },
-		result: claude.Result{SignalDetected: true},
+		result: claude.Result{Completed: true},
 	}
 
 	_ = l.Run(context.Background())
@@ -418,7 +418,7 @@ func TestLoop_EvolveRestartsAfterMergeFailure(t *testing.T) {
 
 	l.runner = &stubRunner{
 		onRun:  func() { gm.CommitAll("work commit") },
-		result: claude.Result{SignalDetected: true},
+		result: claude.Result{Completed: true},
 	}
 
 	_ = l.Run(context.Background())
@@ -493,7 +493,7 @@ func TestLoop_EvolveEndOfTaskOrdering(t *testing.T) {
 
 	l.runner = &stubRunner{
 		onRun:  func() { gm.CommitAll("agent commit") },
-		result: claude.Result{SignalDetected: true},
+		result: claude.Result{Completed: true},
 	}
 
 	_ = l.Run(context.Background())
@@ -669,7 +669,7 @@ func TestLoop_EvolveEndOfWaitOrdering(t *testing.T) {
 
 		l.runner = &stubRunner{
 			onRun:  func() { gm.CommitAll("immediate agent commit") },
-			result: claude.Result{SignalDetected: true},
+			result: claude.Result{Completed: true},
 		}
 
 		_ = l.Run(context.Background())

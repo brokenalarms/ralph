@@ -105,6 +105,11 @@ func blockedSkillWarning(c streamContent) string {
 // Multi-line values (e.g. Bash commands with heredocs or inline scripts)
 // are truncated to just the first line.
 func formatToolUse(c streamContent) string {
+	if c.Name == structuredOutputTool {
+		outcome, _ := c.Input["outcome"].(string)
+		summary, _ := c.Input["summary"].(string)
+		return "[" + c.Name + "] " + outcome + ": " + firstLine(summary)
+	}
 	if summary, ok := reflectionSummary(c); ok {
 		return "[" + c.Name + "] " + summary
 	}
@@ -318,16 +323,20 @@ func (f *StreamFormatter) FormatOutput(text string) []string {
 	return f.emitLine(colorTags("[r] " + text))
 }
 
-var signalRe = regexp.MustCompile(`^\[Bash\] echo ["'](.+?)["'] > .+/\.signal_(current_task|complete|all_complete|no_code_needed)$`)
+// structuredOutputTool is the tool Claude Code gives the agent for returning
+// its --json-schema completion.
+const structuredOutputTool = "StructuredOutput"
 
-// parseSignalLine detects Bash commands that write to .signal_* files.
-// Returns the signal name (e.g. "current_task") and message content.
+var signalRe = regexp.MustCompile(`^\[` + structuredOutputTool + `\] ([a-z_]+): (.*)$`)
+
+// parseSignalLine detects the agent's structured completion tool call.
+// Returns the outcome (e.g. "changed") and the summary.
 func parseSignalLine(text string) (name, msg string, ok bool) {
 	m := signalRe.FindStringSubmatch(text)
 	if m == nil {
 		return "", "", false
 	}
-	return m[2], m[1], true
+	return m[1], m[2], true
 }
 
 var diagnosisRe = regexp.MustCompile(`^(ISSUE|FIX):\s+(.+)`)

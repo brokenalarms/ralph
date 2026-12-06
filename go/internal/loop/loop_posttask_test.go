@@ -52,12 +52,12 @@ func TestLoop_CompleteTask_ClosesTask(t *testing.T) {
 		TaskBackend: backend,
 		Logger:      logger,
 		Verifier:    newTestVerifier(t, cfg, logger),
-		VerifyHook: passingVerifyHook(),
+		VerifyHook:  passingVerifyHook(),
 	})
 	l.runner = &stubRunner{}
 
 	out := l.completeTask(context.Background(), completeTaskParams{
-		result:     claude.Result{SignalDetected: true},
+		result:     claude.Result{Completed: true},
 		headBefore: "",
 		workDir:    dir,
 		rawLogPath: filepath.Join(ralphDir, "raw.log"),
@@ -102,7 +102,7 @@ func TestLoop_CompleteTask_VerificationFailure(t *testing.T) {
 		TaskBackend: backend,
 		Logger:      logger,
 		Verifier:    newTestVerifier(t, cfg, logger),
-		VerifyHook: &stubVerifyHook{passed: false, reason: "tests failed"},
+		VerifyHook:  &stubVerifyHook{passed: false, reason: "tests failed"},
 	})
 	l.runner = &stubRunner{}
 
@@ -150,7 +150,7 @@ func TestCompleteTask_SkippedTask_DoesNotPush(t *testing.T) {
 		TaskBackend: backend,
 		Logger:      logger,
 		Verifier:    newTestVerifier(t, cfg, logger),
-		VerifyHook: passingVerifyHook(),
+		VerifyHook:  passingVerifyHook(),
 	})
 	l.runner = &stubRunner{}
 
@@ -158,7 +158,7 @@ func TestCompleteTask_SkippedTask_DoesNotPush(t *testing.T) {
 	l.sessionSkippedIDs = map[string]bool{"ralph-skipped": true}
 
 	out := l.completeTask(context.Background(), completeTaskParams{
-		result:     claude.Result{SignalDetected: true},
+		result:     claude.Result{Completed: true},
 		headBefore: "",
 		workDir:    dir,
 		rawLogPath: filepath.Join(ralphDir, "raw.log"),
@@ -240,7 +240,7 @@ func TestLoop_ReReleasedTask_SelectedThenCompleted_PushProceeds(t *testing.T) {
 	// The re-worked task now completes. The push guard must not fire since
 	// this iteration's selection cleared the stale skip entry.
 	out := l.completeTask(context.Background(), completeTaskParams{
-		result:     claude.Result{SignalDetected: true},
+		result:     claude.Result{Completed: true},
 		headBefore: "",
 		workDir:    dir,
 		rawLogPath: filepath.Join(ralphDir, "raw.log"),
@@ -290,7 +290,7 @@ func TestCompleteTask_CompletesFastHappyPath(t *testing.T) {
 	l.runner = &stubRunner{}
 
 	out := l.completeTask(context.Background(), completeTaskParams{
-		result:     claude.Result{SignalDetected: true},
+		result:     claude.Result{Completed: true},
 		headBefore: "",
 		workDir:    dir,
 		rawLogPath: filepath.Join(ralphDir, "raw.log"),
@@ -309,8 +309,6 @@ func TestCompleteTask_CompletesFastHappyPath(t *testing.T) {
 		t.Errorf("expected task ralph-fast closed, got %v", backend.ClosedIDs)
 	}
 }
-
-
 
 // runPostTask executes the configured script after task completion with
 // RALPH_TASK_ID, RALPH_PR_NUMBER, and RALPH_MERGED env vars.
@@ -355,7 +353,7 @@ func TestLoop_PostTaskScript_RunsWithEnvVars(t *testing.T) {
 	l.runner = &stubRunner{}
 
 	out := l.completeTask(context.Background(), completeTaskParams{
-		result:     claude.Result{SignalDetected: true},
+		result:     claude.Result{Completed: true},
 		headBefore: "",
 		workDir:    dir,
 		rawLogPath: filepath.Join(ralphDir, "raw.log"),
@@ -411,7 +409,7 @@ func TestLoop_PostTaskScript_NotCalledOnRetry(t *testing.T) {
 		TaskBackend: backend,
 		Logger:      logger,
 		Verifier:    newTestVerifier(t, cfg, logger),
-		VerifyHook: &stubVerifyHook{passed: false, reason: "tests failed"},
+		VerifyHook:  &stubVerifyHook{passed: false, reason: "tests failed"},
 	})
 	l.runner = &stubRunner{}
 
@@ -461,12 +459,12 @@ func TestLoop_PostTaskScript_NonZeroExitWarns(t *testing.T) {
 		TaskBackend: backend,
 		Logger:      logger,
 		Verifier:    newTestVerifier(t, cfg, logger),
-		VerifyHook: passingVerifyHook(),
+		VerifyHook:  passingVerifyHook(),
 	})
 	l.runner = &stubRunner{}
 
 	out := l.completeTask(context.Background(), completeTaskParams{
-		result:     claude.Result{SignalDetected: true},
+		result:     claude.Result{Completed: true},
 		headBefore: "",
 		workDir:    dir,
 		rawLogPath: filepath.Join(ralphDir, "raw.log"),
@@ -511,23 +509,23 @@ func TestLoop_PostTaskScript_LogsWhenNotConfigured(t *testing.T) {
 		MergeRetrySucceeds: true,
 	})
 	cfg := Config{
-			Dirs:          workctx.WorkContext{ProjectDir: dir, WorkDir: dir, RalphDir: ralphDir, PromptsDir: promptsDir},
-			MaxIterations: 1,
-			CallsPerHour:  80,
-			AutoMerge:     true,
-		}
+		Dirs:          workctx.WorkContext{ProjectDir: dir, WorkDir: dir, RalphDir: ralphDir, PromptsDir: promptsDir},
+		MaxIterations: 1,
+		CallsPerHour:  80,
+		AutoMerge:     true,
+	}
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,
 		TaskBackend: backend,
 		Logger:      logger,
 		Verifier:    newTestVerifier(t, cfg, logger),
-		VerifyHook: passingVerifyHook(),
+		VerifyHook:  passingVerifyHook(),
 	})
 	l.runner = &stubRunner{}
 
 	out := l.completeTask(context.Background(), completeTaskParams{
-		result:     claude.Result{SignalDetected: true},
+		result:     claude.Result{Completed: true},
 		headBefore: "",
 		workDir:    dir,
 		rawLogPath: filepath.Join(ralphDir, "raw.log"),
@@ -574,12 +572,12 @@ func TestLoop_PostTaskScript_CalledOnNoCommitsPath(t *testing.T) {
 		TaskBackend: backend,
 		Logger:      logger,
 		Verifier:    newTestVerifier(t, cfg, logger),
-		VerifyHook: passingVerifyHook(),
+		VerifyHook:  passingVerifyHook(),
 	})
 	l.runner = &stubRunner{}
 
 	out := l.completeTask(context.Background(), completeTaskParams{
-		result:     claude.Result{OnSignalUsed: true},
+		result:     claude.Result{OnCompleteUsed: true},
 		headBefore: "before",
 		workDir:    dir,
 		rawLogPath: filepath.Join(ralphDir, "raw.log"),
@@ -648,12 +646,12 @@ func TestLoop_PostTaskScript_PackageJSONDetection(t *testing.T) {
 		TaskBackend: backend,
 		Logger:      logger,
 		Verifier:    newTestVerifier(t, cfg, logger),
-		VerifyHook: passingVerifyHook(),
+		VerifyHook:  passingVerifyHook(),
 	})
 	l.runner = &stubRunner{}
 
 	out := l.completeTask(context.Background(), completeTaskParams{
-		result:     claude.Result{SignalDetected: true},
+		result:     claude.Result{Completed: true},
 		headBefore: "",
 		workDir:    dir,
 		rawLogPath: filepath.Join(ralphDir, "raw.log"),
@@ -713,7 +711,7 @@ func TestCompleteTask_NotifyEnabled_SendsTaskCompleted(t *testing.T) {
 		TaskBackend: backend,
 		Logger:      logger,
 		Verifier:    newTestVerifier(t, cfg, logger),
-		VerifyHook: passingVerifyHook(),
+		VerifyHook:  passingVerifyHook(),
 	})
 	l.runner = &stubRunner{}
 
@@ -728,7 +726,7 @@ func TestCompleteTask_NotifyEnabled_SendsTaskCompleted(t *testing.T) {
 	t.Cleanup(func() { notify.SetCommandRunner(prev) })
 
 	l.completeTask(context.Background(), completeTaskParams{
-		result:     claude.Result{SignalDetected: true, Summary: "Fixed token expiry"},
+		result:     claude.Result{Completed: true, Summary: "Fixed token expiry"},
 		headBefore: "",
 		workDir:    dir,
 		rawLogPath: filepath.Join(ralphDir, "raw.log"),
@@ -779,7 +777,7 @@ func TestCompleteTask_NotifyDisabled_NoNotification(t *testing.T) {
 		TaskBackend: backend,
 		Logger:      logger,
 		Verifier:    newTestVerifier(t, cfg, logger),
-		VerifyHook: passingVerifyHook(),
+		VerifyHook:  passingVerifyHook(),
 	})
 	l.runner = &stubRunner{}
 
@@ -794,7 +792,7 @@ func TestCompleteTask_NotifyDisabled_NoNotification(t *testing.T) {
 	t.Cleanup(func() { notify.SetCommandRunner(prev) })
 
 	l.completeTask(context.Background(), completeTaskParams{
-		result:     claude.Result{SignalDetected: true, Summary: "Fixed token expiry"},
+		result:     claude.Result{Completed: true, Summary: "Fixed token expiry"},
 		headBefore: "",
 		workDir:    dir,
 		rawLogPath: filepath.Join(ralphDir, "raw.log"),
@@ -842,7 +840,7 @@ func TestCompleteTask_NotifyOnNoCommitsPath(t *testing.T) {
 		TaskBackend: backend,
 		Logger:      logger,
 		Verifier:    newTestVerifier(t, cfg, logger),
-		VerifyHook: passingVerifyHook(),
+		VerifyHook:  passingVerifyHook(),
 	})
 	l.runner = &stubRunner{}
 
@@ -857,7 +855,7 @@ func TestCompleteTask_NotifyOnNoCommitsPath(t *testing.T) {
 	t.Cleanup(func() { notify.SetCommandRunner(prev) })
 
 	out := l.completeTask(context.Background(), completeTaskParams{
-		result:     claude.Result{SignalDetected: true, Summary: "Updated README"},
+		result:     claude.Result{Completed: true, Summary: "Updated README"},
 		headBefore: "before",
 		workDir:    dir,
 		rawLogPath: filepath.Join(ralphDir, "raw.log"),
@@ -929,7 +927,7 @@ func TestCompleteTask_MergedPath_SingleNotification(t *testing.T) {
 	t.Cleanup(func() { notify.SetCommandRunner(prev) })
 
 	l.completeTask(context.Background(), completeTaskParams{
-		result:     claude.Result{SignalDetected: true, Summary: "Fixed it"},
+		result:     claude.Result{Completed: true, Summary: "Fixed it"},
 		headBefore: "",
 		workDir:    dir,
 		rawLogPath: filepath.Join(ralphDir, "raw.log"),
@@ -997,7 +995,7 @@ func TestCompleteTask_DivergedBranch_CreatesPR(t *testing.T) {
 	l.runner = &stubRunner{}
 
 	out := l.completeTask(context.Background(), completeTaskParams{
-		result:     claude.Result{SignalDetected: true},
+		result:     claude.Result{Completed: true},
 		headBefore: "",
 		workDir:    dir,
 		rawLogPath: filepath.Join(ralphDir, "raw.log"),
@@ -1021,4 +1019,3 @@ func TestCompleteTask_DivergedBranch_CreatesPR(t *testing.T) {
 		}
 	}
 }
-

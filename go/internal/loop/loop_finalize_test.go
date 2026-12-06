@@ -85,7 +85,7 @@ func buildFinalizeSetup(t *testing.T, dir, taskID, nextTask string, backend *tes
 		gm:   gm,
 		st:   st,
 		p: completeTaskParams{
-			result:     claude.Result{SignalDetected: true, OnSignalUsed: true},
+			result:     claude.Result{Completed: true, OnCompleteUsed: true},
 			headBefore: "before-sha",
 			workDir:    dir,
 			taskID:     taskID,
@@ -302,7 +302,7 @@ func TestFinalizePR_MergeFailure_AppearsInCompletedTasksWithMergedFalse(t *testi
 	})
 
 	p := completeTaskParams{
-		result:     claude.Result{SignalDetected: true, OnSignalUsed: true},
+		result:     claude.Result{Completed: true, OnCompleteUsed: true},
 		headBefore: "before-sha",
 		workDir:    dir,
 		taskID:     "ralph-abc",
@@ -502,7 +502,7 @@ func TestFinalizePR_CIInfraFailure_ClosesBeadAndSkipsFixAgent(t *testing.T) {
 	})
 
 	p := completeTaskParams{
-		result:     claude.Result{SignalDetected: true, OnSignalUsed: true},
+		result:     claude.Result{Completed: true, OnCompleteUsed: true},
 		headBefore: "before-sha",
 		workDir:    dir,
 		taskID:     "ralph-infra",
@@ -916,7 +916,7 @@ func TestFinalizePR_LocalTestFailure_LeavesBeadOpenAndOutOfStack(t *testing.T) {
 	})
 
 	p := completeTaskParams{
-		result:     claude.Result{SignalDetected: true, OnSignalUsed: true},
+		result:     claude.Result{Completed: true, OnCompleteUsed: true},
 		headBefore: "before-sha",
 		workDir:    dir,
 		taskID:     "ralph-localfail",

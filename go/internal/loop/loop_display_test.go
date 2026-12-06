@@ -61,11 +61,11 @@ func TestLoop_OrchestratorMessagesUseLoopPrefix(t *testing.T) {
 				CallsPerHour:  80,
 			}
 			l := New(cfg, Modules{
-				State:       st,
-				Git:         gm,
-				TaskBackend: tt.backend,
-				Logger:      logger,
-				Verifier:    newTestVerifier(t, cfg, logger),
+				State:        st,
+				Git:          gm,
+				TaskBackend:  tt.backend,
+				Logger:       logger,
+				Verifier:     newTestVerifier(t, cfg, logger),
 				Connectivity: onlineStubConnectivity(),
 			})
 
@@ -112,11 +112,11 @@ func TestLoop_LogsTaskDescription(t *testing.T) {
 		CallsPerHour:  80,
 	}
 	l := New(cfg, Modules{
-		State:       st,
-		Git:         gm,
-		TaskBackend: backend,
-		Logger:      logger,
-		Verifier:    newTestVerifier(t, cfg, logger),
+		State:        st,
+		Git:          gm,
+		TaskBackend:  backend,
+		Logger:       logger,
+		Verifier:     newTestVerifier(t, cfg, logger),
 		Connectivity: onlineStubConnectivity(),
 	})
 	l.runner = &stubRunner{
@@ -124,7 +124,7 @@ func TestLoop_LogsTaskDescription(t *testing.T) {
 			backend.Remaining = 0
 			backend.Completed = 1
 		},
-		result: claude.Result{SignalDetected: true, Summary: "done"},
+		result: claude.Result{Completed: true, Summary: "done"},
 	}
 	l.Run(context.Background())
 
@@ -182,11 +182,11 @@ func TestLoop_LongDescriptionTruncatedInStream(t *testing.T) {
 		CallsPerHour:  80,
 	}
 	l := New(cfg, Modules{
-		State:       st,
-		Git:         gm,
-		TaskBackend: backend,
-		Logger:      logger,
-		Verifier:    newTestVerifier(t, cfg, logger),
+		State:        st,
+		Git:          gm,
+		TaskBackend:  backend,
+		Logger:       logger,
+		Verifier:     newTestVerifier(t, cfg, logger),
 		Connectivity: onlineStubConnectivity(),
 	})
 	l.runner = &stubRunner{
@@ -194,7 +194,7 @@ func TestLoop_LongDescriptionTruncatedInStream(t *testing.T) {
 			backend.Remaining = 0
 			backend.Completed = 1
 		},
-		result: claude.Result{SignalDetected: true, Summary: "done"},
+		result: claude.Result{Completed: true, Summary: "done"},
 	}
 	l.Run(context.Background())
 
@@ -247,11 +247,11 @@ func TestLoop_NoDescriptionOmitsLine(t *testing.T) {
 		CallsPerHour:  80,
 	}
 	l := New(cfg, Modules{
-		State:       st,
-		Git:         gm,
-		TaskBackend: backend,
-		Logger:      logger,
-		Verifier:    newTestVerifier(t, cfg, logger),
+		State:        st,
+		Git:          gm,
+		TaskBackend:  backend,
+		Logger:       logger,
+		Verifier:     newTestVerifier(t, cfg, logger),
 		Connectivity: onlineStubConnectivity(),
 	})
 	l.runner = &stubRunner{
@@ -259,7 +259,7 @@ func TestLoop_NoDescriptionOmitsLine(t *testing.T) {
 			backend.Remaining = 0
 			backend.Completed = 1
 		},
-		result: claude.Result{SignalDetected: true, Summary: "done"},
+		result: claude.Result{Completed: true, Summary: "done"},
 	}
 	l.Run(context.Background())
 
@@ -316,7 +316,7 @@ func TestLoop_DashedSeparatorBetweenIterations(t *testing.T) {
 				backend.Unlock()
 			}
 		},
-		result: claude.Result{SignalDetected: true},
+		result: claude.Result{Completed: true},
 	}
 
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})
@@ -334,11 +334,11 @@ func TestLoop_DashedSeparatorBetweenIterations(t *testing.T) {
 		CallsPerHour:  80,
 	}
 	l := New(cfg, Modules{
-		State:       st,
-		Git:         gm,
-		TaskBackend: backend,
-		Logger:      logger,
-		Verifier:    newTestVerifier(t, cfg, logger),
+		State:        st,
+		Git:          gm,
+		TaskBackend:  backend,
+		Logger:       logger,
+		Verifier:     newTestVerifier(t, cfg, logger),
 		Connectivity: onlineStubConnectivity(),
 	})
 	l.runner = runner
@@ -380,7 +380,7 @@ func TestLoop_TaskBannerOnNewTask(t *testing.T) {
 			backend.Remaining = 0
 			backend.Unlock()
 		},
-		result: claude.Result{SignalDetected: true},
+		result: claude.Result{Completed: true},
 	}
 
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})
@@ -398,11 +398,11 @@ func TestLoop_TaskBannerOnNewTask(t *testing.T) {
 		CallsPerHour:  80,
 	}
 	l := New(cfg, Modules{
-		State:       st,
-		Git:         gm,
-		TaskBackend: backend,
-		Logger:      logger,
-		Verifier:    newTestVerifier(t, cfg, logger),
+		State:        st,
+		Git:          gm,
+		TaskBackend:  backend,
+		Logger:       logger,
+		Verifier:     newTestVerifier(t, cfg, logger),
 		Connectivity: onlineStubConnectivity(),
 	})
 	l.runner = runner
@@ -477,7 +477,7 @@ func TestLoop_RateLimitWaitsAndRetries(t *testing.T) {
 			}},
 		}),
 		Connectivity: onlineStubConnectivity(),
-		VerifyHook: passingVerifyHook(),
+		VerifyHook:   passingVerifyHook(),
 	})
 
 	// Override the runner to return different results per iteration.
@@ -523,7 +523,7 @@ func (r *rateLimitStubRunner) Run(cfg claude.RunConfig) (claude.Result, error) {
 	r.backend.Completed = 1
 	r.backend.Remaining = 0
 	r.backend.Unlock()
-	return claude.Result{SignalDetected: true, Summary: "done"}, nil
+	return claude.Result{Completed: true, Summary: "done"}, nil
 }
 
 func (r *rateLimitStubRunner) StopStreaming() {}
@@ -565,7 +565,7 @@ func TestLoop_IterationBannerShowsVersion(t *testing.T) {
 			backend.Remaining = 0
 			backend.Unlock()
 		},
-		result: claude.Result{SignalDetected: true},
+		result: claude.Result{Completed: true},
 	}
 
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})
@@ -584,11 +584,11 @@ func TestLoop_IterationBannerShowsVersion(t *testing.T) {
 		CallsPerHour:  80,
 	}
 	l := New(cfg, Modules{
-		State:       st,
-		Git:         gm,
-		TaskBackend: backend,
-		Logger:      logger,
-		Verifier:    newTestVerifier(t, cfg, logger),
+		State:        st,
+		Git:          gm,
+		TaskBackend:  backend,
+		Logger:       logger,
+		Verifier:     newTestVerifier(t, cfg, logger),
 		Connectivity: onlineStubConnectivity(),
 	})
 	l.runner = runner
@@ -948,7 +948,7 @@ func TestLoop_EmitsPerTaskSummaryForEachCompletedTask(t *testing.T) {
 
 	callCount := 0
 	runner := &stubRunner{
-		result: claude.Result{SignalDetected: true, Summary: "implemented the fix"},
+		result: claude.Result{Completed: true, Summary: "implemented the fix"},
 		onRun: func() {
 			callCount++
 			backend.Lock()

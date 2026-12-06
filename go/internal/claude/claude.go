@@ -15,13 +15,12 @@ type Log interface {
 	AgentLog(domain logging.Domain, format string, args ...any)
 }
 
-// Runner manages Claude process lifecycle: spawning, signal polling, and cleanup.
+// Runner manages Claude process lifecycle: spawning, polling, and cleanup.
 // It tracks active streaming goroutines (filter and tail) so they can be
 // explicitly stopped before a new Run() call to prevent goroutine accumulation.
 type Runner struct {
-	Logger         Log
-	OnTaskDetected OnTaskDetected
-	CmdFactory     CmdFactory
+	Logger     Log
+	CmdFactory CmdFactory
 
 	// ProjectDir is the repository root that agent spawns must NEVER chdir
 	// into. Run() rejects RunConfig.WorkDir values equal to ProjectDir or

@@ -14,8 +14,9 @@ import (
 	"github.com/brokenalarms/ralph/internal/logging"
 )
 
-// Run spawns a Claude process, polls for signal files, and returns when the
-// process exits or a completion signal is detected. Mirrors ralph.sh run_claude.
+// Run spawns a Claude process and returns when it exits or is killed (idle,
+// wall-clock, rate limit, compaction, user feedback). Completion is read from
+// the agent's structured output in the final result event of the raw log.
 func (r *Runner) Run(cfg RunConfig) (Result, error) {
 	// Worktree invariant: refuse to spawn an agent in the project root or
 	// with an empty cwd. See Runner.ProjectDir for rationale.
@@ -31,8 +32,6 @@ func (r *Runner) Run(cfg RunConfig) (Result, error) {
 	if cfg.PollInterval == 0 {
 		cfg.PollInterval = 2 * time.Second
 	}
-
-	clearSignals(cfg.Signals)
 
 	rawLog, err := os.OpenFile(cfg.RawLog, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
@@ -65,9 +64,13 @@ func (r *Runner) Run(cfg RunConfig) (Result, error) {
 			"--add-dir", cfg.RalphDir,
 			"--allowedTools", strings.Join(IterationAllowedTools, ","),
 			"--disallowedTools", strings.Join(IterationDisallowedTools, ","),
+			"--json-schema", CompletionSchema,
 		}
 		if cfg.Model != "" {
 			args = append(args, "--model", cfg.Model)
+		}
+		if cfg.ResumeSessionID != "" {
+			args = append(args, "--resume", cfg.ResumeSessionID)
 		}
 		args = append(args, "-p", cfg.Prompt)
 		cmd = exec.Command("claude", args...)
@@ -113,7 +116,7 @@ func (r *Runner) Run(cfg RunConfig) (Result, error) {
 	}
 
 	// Track goroutines at the Runner level so StopStreaming() can drain them
-	// if a nested Run() (e.g. verification agent inside OnSignal) needs to
+	// if a nested Run() (e.g. a fix agent spawned from OnComplete) needs to
 	// start before this Run() returns.
 	r.mu.Lock()
 	r.filterStop = filterStop
@@ -136,25 +139,8 @@ func (r *Runner) Run(cfg RunConfig) (Result, error) {
 	}
 	r.mu.Unlock()
 
-	// Final signal check — Claude may have written a signal just before exiting.
-	// Skip if feedback was detected — the agent should restart, not complete.
-	if !result.SignalDetected && !result.FeedbackKill {
-		if cfg.Signals.NoCodeNeeded != "" && hasSignal(cfg.Signals.NoCodeNeeded) {
-			result.SignalDetected = true
-			result.NoCodeNeeded = true
-			result.Summary = readFirstLine(cfg.Signals.NoCodeNeeded)
-			if result.Summary == "" {
-				result.Summary = "confirmed no code changes needed"
-			}
-			r.Logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Success, Model: cfg.Model}, "Task completed via no-code-needed signal")
-		} else if hasSignal(cfg.Signals.Complete) || hasSignal(cfg.Signals.AllComplete) {
-			result.SignalDetected = true
-			result.AllComplete = hasSignal(cfg.Signals.AllComplete)
-			result.Summary = readSignalSummary(cfg.Signals)
-			r.Logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Success, Model: cfg.Model}, "Task completed via signal")
-		} else {
-			r.Logger.Emit(logging.Opts{Domain: logging.LLM, Model: cfg.Model}, "Claude exited (no completion signal)")
-		}
+	if !result.FeedbackKill && !result.Killed() {
+		result = r.readCompletion(cfg, runLogStart, result)
 	}
 
 	// Check for Claude rate limit in the raw log output. Runs even when the
@@ -163,7 +149,7 @@ func (r *Runner) Run(cfg RunConfig) (Result, error) {
 	// throttle evidence (JSON rate_limit_event or plaintext "hit your limit")
 	// is scanned in real time, so this fallback reclassifies the result
 	// instead of letting the throttle masquerade as an idle timeout.
-	if !result.SignalDetected {
+	if !result.Completed {
 		if runLog, err := readLogFrom(cfg.RawLog, runLogStart); err == nil {
 			if resetAt, found := ScanRawLogForRateLimit(runLog, time.Now()); found {
 				result.RateLimited = true
@@ -174,14 +160,14 @@ func (r *Runner) Run(cfg RunConfig) (Result, error) {
 		}
 	}
 
-	// With auto-compaction disabled, an oversized task fails hard at the 200K
-	// context window instead of being silently summarized. Route that failure
-	// through the same too-big handling as a real-time "compacting" event.
-	if !result.SignalDetected && !result.Compacted && !result.IdleTimeout && !result.RateLimited {
+	// With auto-compaction disabled, an oversized task fails hard at the
+	// model's context window instead of being silently summarized. Route that
+	// failure through the same too-big handling as a real-time "compacting" event.
+	if !result.Completed && !result.VerificationFailed && !result.Compacted && !result.IdleTimeout && !result.RateLimited {
 		if runLog, err := readLogFrom(cfg.RawLog, runLogStart); err == nil {
 			if containsPromptTooLong(runLog) {
 				result.Compacted = true
-				r.Logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Warn, Model: cfg.Model}, "Context limit (200K) exceeded — task too big")
+				r.Logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Warn, Model: cfg.Model}, "Context window exceeded — task too big")
 			}
 		}
 	}
@@ -205,7 +191,7 @@ func readLogFrom(path string, offset int64) (string, error) {
 // containsPromptTooLong reports whether the raw agent output contains
 // Claude Code's hard-limit failure message. This fires only when
 // auto-compaction is disabled (DISABLE_AUTO_COMPACT=1) and the agent's
-// context exceeds the 200K model window — with compaction enabled, the
+// context exceeds the model's context window — with compaction enabled, the
 // agent is summarized instead and this string never appears.
 func containsPromptTooLong(logContent string) bool {
 	return strings.Contains(strings.ToLower(logContent), "prompt is too long")
@@ -240,43 +226,6 @@ func processAlive(cmd *exec.Cmd) bool {
 	}
 	// Signal 0 checks if process exists without sending a signal.
 	return cmd.Process.Signal(syscall.Signal(0)) == nil
-}
-
-// waitForOutputSettle waits until the raw log file has not been modified for
-// a settle period, indicating the agent has finished writing. Caps the total
-// wait to prevent hanging if the agent keeps writing indefinitely.
-func waitForOutputSettle(rawLogPath string, processDone <-chan struct{}) {
-	const (
-		settleTime = 2 * time.Second
-		maxWait    = 10 * time.Second
-		checkEvery = 250 * time.Millisecond
-	)
-
-	deadline := time.Now().Add(maxWait)
-	lastMod := time.Now()
-
-	// Snapshot current mtime as the baseline.
-	if info, err := os.Stat(rawLogPath); err == nil {
-		lastMod = info.ModTime()
-	}
-
-	for time.Now().Before(deadline) {
-		select {
-		case <-processDone:
-			return
-		case <-time.After(checkEvery):
-		}
-
-		if info, err := os.Stat(rawLogPath); err == nil {
-			if info.ModTime().After(lastMod) {
-				lastMod = info.ModTime()
-			}
-		}
-
-		if time.Since(lastMod) >= settleTime {
-			return
-		}
-	}
 }
 
 // gracefulKill sends SIGTERM, waits briefly, then SIGKILL if needed.

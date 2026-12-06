@@ -42,7 +42,7 @@ func TestLoop_HaltsWhenShipFailsAfterPushedCommits(t *testing.T) {
 
 	agentCalled := false
 	runner := &stubRunner{
-		onRun: func() { agentCalled = true },
+		onRun:  func() { agentCalled = true },
 		result: claude.Result{},
 	}
 	cfg := Config{
@@ -110,7 +110,7 @@ func TestResumeTask_HandledFalseRunsAgent(t *testing.T) {
 			backend.Remaining = 0
 			backend.Completed = 1
 		},
-		result: claude.Result{SignalDetected: true, Summary: "Fix auth done"},
+		result: claude.Result{Completed: true, Summary: "Fix auth done"},
 	}
 	cfg := Config{
 		Dirs:          workctx.WorkContext{ProjectDir: dir, WorkDir: dir, RalphDir: ralphDir, PromptsDir: promptsDir},
@@ -119,11 +119,11 @@ func TestResumeTask_HandledFalseRunsAgent(t *testing.T) {
 	}
 	logger := logging.New(nil)
 	l := New(cfg, Modules{
-		State:       st,
-		Git:         gm,
-		TaskBackend: backend,
-		Logger:      logger,
-		Verifier:    newTestVerifier(t, cfg, logger),
+		State:        st,
+		Git:          gm,
+		TaskBackend:  backend,
+		Logger:       logger,
+		Verifier:     newTestVerifier(t, cfg, logger),
 		Connectivity: onlineStubConnectivity(),
 	})
 	l.runner = runner
@@ -175,7 +175,7 @@ func TestResumeTask_ShipExisting_MergesWithoutAgent(t *testing.T) {
 	agentCalled := false
 	runner := &stubRunner{
 		onRun:  func() { agentCalled = true },
-		result: claude.Result{SignalDetected: true, Summary: "should not run"},
+		result: claude.Result{Completed: true, Summary: "should not run"},
 	}
 	cfg := Config{
 		Dirs:          workctx.WorkContext{ProjectDir: dir, WorkDir: dir, RalphDir: ralphDir, PromptsDir: promptsDir},

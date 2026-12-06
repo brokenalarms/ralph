@@ -40,162 +40,6 @@ func (l *testLogger) AgentLog(_ logging.Domain, format string, args ...any) {
 	l.logs = append(l.logs, fmt.Sprintf(format, args...))
 }
 
-// --- Signal file tests ---
-
-// Verifies that ClearSignals removes all three signal files, so a new
-// iteration starts with a clean slate and doesn't pick up stale signals.
-func TestClearSignals(t *testing.T) {
-	dir := t.TempDir()
-	s := DefaultSignalPaths(dir)
-
-	// Create all signal files.
-	for _, p := range []string{s.Complete, s.CurrentTask, s.AllComplete, s.NoCodeNeeded} {
-		if err := os.WriteFile(p, []byte("test"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	ClearSignals(s)
-
-	for _, p := range []string{s.Complete, s.CurrentTask, s.AllComplete, s.NoCodeNeeded} {
-		if _, err := os.Stat(p); !os.IsNotExist(err) {
-			t.Errorf("signal file should be removed: %s", p)
-		}
-	}
-}
-
-// Verifies that DefaultSignalPaths returns paths rooted under the ralph dir,
-// matching the convention used by the bash implementation.
-func TestDefaultSignalPaths(t *testing.T) {
-	s := DefaultSignalPaths("/tmp/.ralph")
-	if s.Complete != "/tmp/.ralph/.signal_complete" {
-		t.Errorf("unexpected complete path: %s", s.Complete)
-	}
-	if s.CurrentTask != "/tmp/.ralph/.signal_current_task" {
-		t.Errorf("unexpected current task path: %s", s.CurrentTask)
-	}
-	if s.AllComplete != "/tmp/.ralph/.signal_all_complete" {
-		t.Errorf("unexpected all complete path: %s", s.AllComplete)
-	}
-	if s.NoCodeNeeded != "/tmp/.ralph/.signal_no_code_needed" {
-		t.Errorf("unexpected no-code-needed path: %s", s.NoCodeNeeded)
-	}
-}
-
-// Verifies that hasSignal returns true only when the file exists, which is
-// how the polling loop detects that Claude has written a completion signal.
-func TestHasSignal(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "signal")
-
-	if hasSignal(path) {
-		t.Error("hasSignal should be false for missing file")
-	}
-
-	os.WriteFile(path, []byte("done"), 0o644)
-	if !hasSignal(path) {
-		t.Error("hasSignal should be true after file is created")
-	}
-}
-
-// Verifies that readFirstLine extracts only the first line of a signal file,
-// matching the bash `head -1` behavior used for reading task descriptions.
-func TestReadFirstLine(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "signal")
-
-	os.WriteFile(path, []byte("first line\nsecond line\n"), 0o644)
-	got := readFirstLine(path)
-	if got != "first line" {
-		t.Errorf("readFirstLine = %q, want %q", got, "first line")
-	}
-}
-
-// Verifies empty/missing files return empty string.
-func TestReadFirstLineEmpty(t *testing.T) {
-	dir := t.TempDir()
-	if v := readFirstLine(filepath.Join(dir, "nonexistent")); v != "" {
-		t.Errorf("readFirstLine of missing file = %q, want empty", v)
-	}
-
-	empty := filepath.Join(dir, "empty")
-	os.WriteFile(empty, []byte(""), 0o644)
-	if v := readFirstLine(empty); v != "" {
-		t.Errorf("readFirstLine of empty file = %q, want empty", v)
-	}
-}
-
-// Verifies that readSignalSummary prefers the all-complete file over the
-// single-task complete file, matching the bash implementation's priority.
-func TestReadSignalSummary_PrefersAllComplete(t *testing.T) {
-	dir := t.TempDir()
-	s := DefaultSignalPaths(dir)
-
-	os.WriteFile(s.Complete, []byte("task done"), 0o644)
-	os.WriteFile(s.AllComplete, []byte("everything done"), 0o644)
-
-	got := readSignalSummary(s)
-	if got != "everything done" {
-		t.Errorf("readSignalSummary = %q, want %q", got, "everything done")
-	}
-}
-
-// Verifies that readSignalSummary falls back to the complete file when
-// no all-complete signal exists.
-func TestReadSignalSummary_FallsBackToComplete(t *testing.T) {
-	dir := t.TempDir()
-	s := DefaultSignalPaths(dir)
-
-	os.WriteFile(s.Complete, []byte("single task done"), 0o644)
-
-	got := readSignalSummary(s)
-	if got != "single task done" {
-		t.Errorf("readSignalSummary = %q, want %q", got, "single task done")
-	}
-}
-
-// Verifies that check_current_task (hasSignal) detects the current-task file,
-// and read_current_task (readFirstLine) extracts its content.
-func TestCheckAndReadCurrentTask(t *testing.T) {
-	dir := t.TempDir()
-	s := DefaultSignalPaths(dir)
-
-	ClearSignals(s)
-
-	if hasSignal(s.CurrentTask) {
-		t.Error("hasSignal should be false after clear")
-	}
-
-	os.WriteFile(s.CurrentTask, []byte("Working on auth\n"), 0o644)
-
-	if !hasSignal(s.CurrentTask) {
-		t.Error("hasSignal should be true after writing current task")
-	}
-	got := readFirstLine(s.CurrentTask)
-	if got != "Working on auth" {
-		t.Errorf("readFirstLine = %q, want %q", got, "Working on auth")
-	}
-}
-
-// Verifies that the ALL_COMPLETE signal is detected via hasSignal on the
-// AllComplete path.
-func TestAllCompleteSignalDetected(t *testing.T) {
-	dir := t.TempDir()
-	s := DefaultSignalPaths(dir)
-
-	ClearSignals(s)
-
-	if hasSignal(s.AllComplete) {
-		t.Error("hasSignal should be false for all_complete after clear")
-	}
-
-	os.WriteFile(s.AllComplete, []byte("All tasks finished\n"), 0o644)
-
-	if !hasSignal(s.AllComplete) {
-		t.Error("hasSignal should be true after writing all_complete")
-	}
-}
-
 // --- Allowed tools tests ---
 
 // Verifies that IterationAllowedTools contains the core tools Claude needs
@@ -243,32 +87,6 @@ func TestIterationAllowedTools_JoinFormat(t *testing.T) {
 }
 
 // --- JSON fragment stripping tests ---
-
-// Verifies that stripJSONFragment removes lines that are entirely JSON,
-// preventing raw stream-json events from appearing in log summaries.
-func TestStripJSONFragment_PureJSON(t *testing.T) {
-	got := stripJSONFragment(`{"type":"result","message":"done"}`)
-	if got != "" {
-		t.Errorf("stripJSONFragment(pure JSON) = %q, want empty", got)
-	}
-}
-
-// Verifies that trailing JSON fragments are trimmed from signal summaries,
-// which can occur when stream-json output races with signal file writes.
-func TestStripJSONFragment_TrailingJSON(t *testing.T) {
-	got := stripJSONFragment(`task completed{"type":"result"}`)
-	if got != "task completed" {
-		t.Errorf("stripJSONFragment(trailing) = %q, want %q", got, "task completed")
-	}
-}
-
-// Verifies that clean text passes through unchanged.
-func TestStripJSONFragment_CleanText(t *testing.T) {
-	got := stripJSONFragment("Fixed the login bug")
-	if got != "Fixed the login bug" {
-		t.Errorf("stripJSONFragment(clean) = %q, want %q", got, "Fixed the login bug")
-	}
-}
 
 // --- Stdin injection tests ---
 
@@ -338,7 +156,6 @@ func TestInjectMessage_WritesToPipe(t *testing.T) {
 func TestPoll_FeedbackSignalKillsAgent(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
 	feedbackFile := filepath.Join(dir, "feedback")
 
 	log := &testLogger{}
@@ -352,7 +169,6 @@ func TestPoll_FeedbackSignalKillsAgent(t *testing.T) {
 		RalphDir:     dir,
 		Prompt:       "test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		PollInterval: 100 * time.Millisecond,
 		FeedbackFile: feedbackFile,
 	}
@@ -374,7 +190,6 @@ func TestPoll_FeedbackSignalKillsAgent(t *testing.T) {
 func TestPoll_FeedbackDuringRunKillsAgent(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
 	feedbackFile := filepath.Join(dir, "feedback")
 
 	log := &testLogger{}
@@ -385,15 +200,14 @@ func TestPoll_FeedbackDuringRunKillsAgent(t *testing.T) {
 		RalphDir:     dir,
 		Prompt:       "test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		PollInterval: 100 * time.Millisecond,
 		FeedbackFile: feedbackFile,
 	}
 
 	// Write the feedback file once the poll loop has started (raw log created
-	// after clearSignals), simulating a user sending feedback while the agent is
+	// at run start), simulating a user sending feedback while the agent is
 	// already running. Gating on poll start instead of a fixed delay keeps the
-	// write from being wiped by clearSignals without waiting a magic duration.
+	// write from racing run startup without waiting a magic duration.
 	go func() {
 		waitPollStarted(t, cfg.RawLog)
 		os.WriteFile(feedbackFile, nil, 0o644)
@@ -409,14 +223,12 @@ func TestPoll_FeedbackDuringRunKillsAgent(t *testing.T) {
 	}
 }
 
-// Verifies that feedback takes priority over a completion signal. When both
-// exist simultaneously (e.g. agent signals completion while user sends
-// feedback), the feedback file must be detected first so the agent restarts
+// Verifies that feedback arriving while the agent is still working takes
+// priority over the completion it would have returned: the agent restarts
 // with the user's corrections rather than proceeding through verification.
 func TestPoll_FeedbackTakesPriorityOverCompletion(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
 	feedbackFile := filepath.Join(dir, "feedback")
 
 	log := &testLogger{}
@@ -427,104 +239,80 @@ func TestPoll_FeedbackTakesPriorityOverCompletion(t *testing.T) {
 		RalphDir:     dir,
 		Prompt:       "test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		PollInterval: 100 * time.Millisecond,
 		FeedbackFile: feedbackFile,
-		OnSignal: func(summary string) bool {
-			t.Error("OnSignal should not be called when feedback takes priority")
+		OnComplete: func(summary string) bool {
+			t.Error("OnComplete should not be called when feedback takes priority")
 			return true
 		},
 	}
 
-	// Create both files after poll starts so clearSignals doesn't remove them.
 	go func() {
 		waitPollStarted(t, cfg.RawLog)
 		os.WriteFile(feedbackFile, nil, 0o644)
-		os.WriteFile(signals.Complete, []byte("task done"), 0o644)
 	}()
 
-	result := runWithCommand(t, &runner, cfg, "sleep", "1")
+	name, args := completingAgent("sleep 1", OutcomeChanged, "task done")
+	result := runWithCommand(t, &runner, cfg, name, args...)
 
 	if !result.FeedbackKill {
-		t.Error("expected FeedbackKill to take priority over completion signal")
+		t.Error("expected FeedbackKill to take priority over completion")
 	}
-	if result.SignalDetected {
-		t.Error("expected SignalDetected=false when feedback takes priority")
+	if result.Completed {
+		t.Error("expected Completed=false when feedback takes priority")
 	}
 }
 
-// Verifies that feedback is detected while OnSignal verification is running.
-// This is the regression scenario: the agent signals completion, OnSignal
-// starts running tests/LLM verification (blocking the poll loop), and the
-// user sends feedback during that blocking period. The feedback must still
-// be detected and cause the agent to restart.
-func TestPoll_FeedbackDuringOnSignalBlockKillsAgent(t *testing.T) {
+// Verifies that feedback is detected while OnComplete verification is running.
+// The agent completes, OnComplete starts running tests/LLM verification, and
+// the user sends feedback during that blocking period. The feedback must still
+// be detected promptly and cause the agent to restart.
+func TestRun_FeedbackDuringOnCompleteBlockRestartsAgent(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
 	feedbackFile := filepath.Join(dir, "feedback")
 
 	log := &testLogger{}
 	runner := Runner{Logger: log}
 
-	// onSignalEntered closes the instant OnSignal begins, giving the feedback
-	// producer a precise observable for "OnSignal is now blocking the poll loop".
-	onSignalEntered := make(chan struct{})
+	// onCompleteEntered closes the instant OnComplete begins, giving the
+	// feedback producer a precise observable for "verification is running".
+	onCompleteEntered := make(chan struct{})
 	var once sync.Once
 	cfg := RunConfig{
 		WorkDir:      dir,
 		RalphDir:     dir,
 		Prompt:       "test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		PollInterval: 100 * time.Millisecond,
 		FeedbackFile: feedbackFile,
-		OnSignal: func(summary string) bool {
-			once.Do(func() { close(onSignalEntered) })
+		OnComplete: func(summary string) bool {
+			once.Do(func() { close(onCompleteEntered) })
 			// Block for 5s (as a real verification would) to validate that
 			// feedback detection interrupts the callback rather than waiting for
 			// it to return. Routed through an elapsed-time wait instead of a bare
 			// sleep so the blocking window is an observable, not a magic sleep.
-			waitElapsed(t, time.Now(), 5*time.Second, "OnSignal verification block to elapse")
+			waitElapsed(t, time.Now(), 5*time.Second, "OnComplete verification block to elapse")
 			return false
 		},
 	}
 
-	// Write completion signal after poll starts to trigger OnSignal.
 	go func() {
-		waitPollStarted(t, cfg.RawLog)
-		os.WriteFile(signals.Complete, []byte("task done"), 0o644)
-	}()
-
-	// Write feedback file once OnSignal is actually blocking the poll loop.
-	go func() {
-		<-onSignalEntered
+		<-onCompleteEntered
 		os.WriteFile(feedbackFile, nil, 0o644)
 	}()
 
 	start := time.Now()
-	result := runWithCommand(t, &runner, cfg, "sleep", "1")
+	name, args := completingAgent("", OutcomeChanged, "task done")
+	result := runWithCommand(t, &runner, cfg, name, args...)
 	elapsed := time.Since(start)
 
 	if !result.FeedbackKill {
-		t.Errorf("expected FeedbackKill when feedback written during OnSignal block, got %+v", result)
+		t.Errorf("expected FeedbackKill when feedback written during OnComplete block, got %+v", result)
 	}
-	// Must detect feedback quickly, not wait for OnSignal to return.
+	// Must detect feedback quickly, not wait for OnComplete to return.
 	if elapsed > 3*time.Second {
-		t.Errorf("feedback detection took %s — should be detected within ~1s, not after OnSignal returns", elapsed)
-	}
-}
-
-// Verifies that readFirstLine strips JSON fragments from signal files,
-// so log messages like "Completed: <summary>" stay human-readable.
-func TestReadFirstLine_StripsJSON(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "signal")
-
-	os.WriteFile(path, []byte(`summary text{"type":"result"}`+"\n"), 0o644)
-	got := readFirstLine(path)
-	if got != "summary text" {
-		t.Errorf("readFirstLine = %q, want %q", got, "summary text")
+		t.Errorf("feedback detection took %s — should be detected within ~1s, not after OnComplete returns", elapsed)
 	}
 }
 
@@ -580,7 +368,7 @@ func TestStartStreamFilter_NoExternalProcesses(t *testing.T) {
 
 // Proves that StopStreaming drains active goroutines so a subsequent Run()
 // on the same Runner cannot accumulate duplicate filter/tail writers on the
-// same log files. Simulates the OnSignal verification pattern where
+// same log files. Simulates the OnComplete verification pattern where
 // StopStreaming is called before spawning a verification agent.
 func TestStopStreaming_PreventsGoroutineAccumulation(t *testing.T) {
 	dir := t.TempDir()
@@ -658,44 +446,38 @@ func TestStopStreaming_Idempotent(t *testing.T) {
 
 // --- Process lifecycle tests ---
 
-// Verifies that Run detects a completion signal written by an external
-// process (simulated with a short-lived sleep command), which is the
-// core mechanism ralph uses to know when Claude has finished a task.
-func TestRun_DetectsCompletionSignal(t *testing.T) {
+// Verifies that Run reads the agent's structured completion from the final
+// result event of the raw log, which is the core mechanism ralph uses to
+// know when Claude has finished a task and what it reported.
+func TestRun_DetectsStructuredCompletion(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
 
 	log := &testLogger{}
 	runner := Runner{Logger: log}
-
-	// Write the completion signal once the poll loop has started (raw log
-	// created after clearSignals). Use write+rename for atomicity — os.WriteFile
-	// truncates then writes, creating a window where the file exists but is empty.
-	go func() {
-		waitPollStarted(t, rawLog)
-		tmp := signals.Complete + ".tmp"
-		os.WriteFile(tmp, []byte("task finished"), 0o644)
-		os.Rename(tmp, signals.Complete)
-	}()
 
 	cfg := RunConfig{
 		WorkDir:      dir,
 		RalphDir:     dir,
 		Prompt:       "echo test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		PollInterval: 100 * time.Millisecond,
 	}
 
-	// Use sleep as a long-running stand-in for claude.
-	result := runWithCommand(t, &runner, cfg, "sleep", "1")
+	name, args := completingAgent("", OutcomeChanged, "task finished")
+	result := runWithCommand(t, &runner, cfg, name, args...)
 
-	if !result.SignalDetected {
-		t.Error("expected SignalDetected to be true")
+	if !result.Completed {
+		t.Error("expected Completed to be true")
+	}
+	if result.NoCodeNeeded {
+		t.Error("expected NoCodeNeeded=false for a changed outcome")
 	}
 	if result.Summary != "task finished" {
 		t.Errorf("Summary = %q, want %q", result.Summary, "task finished")
+	}
+	if result.SessionID != "sess-test" {
+		t.Errorf("SessionID = %q, want %q", result.SessionID, "sess-test")
 	}
 	if len(log.successes) == 0 {
 		t.Error("expected Success to be called")
@@ -707,32 +489,24 @@ func TestRun_DetectsCompletionSignal(t *testing.T) {
 func TestRun_CompletionMessageIncludesBeadID(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
 
 	log := &testLogger{}
 	runner := Runner{Logger: log}
-
-	go func() {
-		waitPollStarted(t, rawLog)
-		tmp := signals.Complete + ".tmp"
-		os.WriteFile(tmp, []byte("fixed the bug"), 0o644)
-		os.Rename(tmp, signals.Complete)
-	}()
 
 	cfg := RunConfig{
 		WorkDir:      dir,
 		RalphDir:     dir,
 		Prompt:       "echo test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		PollInterval: 100 * time.Millisecond,
 		TaskID:       "ralph-xyz",
 	}
 
-	result := runWithCommand(t, &runner, cfg, "sleep", "1")
+	name, args := completingAgent("", OutcomeChanged, "fixed the bug")
+	result := runWithCommand(t, &runner, cfg, name, args...)
 
-	if !result.SignalDetected {
-		t.Error("expected SignalDetected to be true")
+	if !result.Completed {
+		t.Error("expected Completed to be true")
 	}
 	if len(log.successes) == 0 {
 		t.Fatal("expected Success to be called")
@@ -746,146 +520,11 @@ func TestRun_CompletionMessageIncludesBeadID(t *testing.T) {
 	}
 }
 
-// Verifies that Run detects the all-complete signal and sets AllComplete=true,
-// which tells the main loop that no more iterations are needed.
-func TestRun_DetectsAllCompleteSignal(t *testing.T) {
-	dir := t.TempDir()
-	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
-
-	log := &testLogger{}
-	runner := Runner{Logger: log}
-
-	go func() {
-		waitPollStarted(t, rawLog)
-		os.WriteFile(signals.AllComplete, []byte("all done"), 0o644)
-	}()
-
-	cfg := RunConfig{
-		WorkDir:      dir,
-		RalphDir:     dir,
-		Prompt:       "echo test",
-		RawLog:       rawLog,
-		Signals:      signals,
-		PollInterval: 100 * time.Millisecond,
-	}
-
-	result := runWithCommand(t, &runner, cfg, "sleep", "1")
-
-	if !result.AllComplete {
-		t.Error("expected AllComplete to be true")
-	}
-}
-
-// Verifies that the OnTaskDetected callback fires when the current-task
-// signal file appears, which is how the main loop renames branches.
-func TestRun_CallsOnTaskDetected(t *testing.T) {
-	dir := t.TempDir()
-	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
-
-	log := &testLogger{}
-	var detectedTask atomic.Value
-	taskDetected := make(chan struct{})
-	var once sync.Once
-	runner := Runner{
-		Logger: log,
-		OnTaskDetected: func(desc string) {
-			detectedTask.Store(desc)
-			once.Do(func() { close(taskDetected) })
-		},
-	}
-
-	// Write the current-task signal after poll starts, then write completion
-	// only once OnTaskDetected has fired — this preserves the ordering the test
-	// depends on (task seen before completion ends the run) without fixed sleeps.
-	go func() {
-		waitPollStarted(t, rawLog)
-		os.WriteFile(signals.CurrentTask, []byte("implement feature X"), 0o644)
-		<-taskDetected
-		os.WriteFile(signals.Complete, []byte("done"), 0o644)
-	}()
-
-	cfg := RunConfig{
-		WorkDir:      dir,
-		RalphDir:     dir,
-		Prompt:       "echo test",
-		RawLog:       rawLog,
-		Signals:      signals,
-		PollInterval: 100 * time.Millisecond,
-	}
-
-	runWithCommand(t, &runner, cfg, "sleep", "1")
-
-	if got, _ := detectedTask.Load().(string); got != "implement feature X" {
-		t.Errorf("OnTaskDetected got %q, want %q", got, "implement feature X")
-	}
-	// The poller must NOT emit a "Working on" log line — the stream
-	// formatter already shows the signal in real-time.
-	for _, msg := range log.logs {
-		if strings.Contains(msg, "Working on") {
-			t.Errorf("poller should not emit 'Working on' log, got: %s", msg)
-		}
-	}
-}
-
-// Verifies that the poller does not emit a duplicate "Working on" log line
-// when the agent writes .signal_current_task — the stream formatter already
-// shows the signal in real-time, so the poller only sets taskLogged and
-// fires OnTaskDetected.
-func TestPoll_NoWorkingOnLogLine(t *testing.T) {
-	dir := t.TempDir()
-	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
-
-	log := &testLogger{}
-	// OnTaskDetected is used purely as a synchronization observable: it fires
-	// when the poller has processed the current-task signal, which is exactly
-	// when the (unwanted) "Working on" log would be emitted. It does not affect
-	// what the test asserts (only log.logs is checked).
-	taskDetected := make(chan struct{})
-	var once sync.Once
-	runner := Runner{
-		Logger:         log,
-		OnTaskDetected: func(string) { once.Do(func() { close(taskDetected) }) },
-	}
-
-	// Write the current-task signal after poll starts, then write completion
-	// only once the poller has processed it — guaranteeing the poller had its
-	// chance to emit a "Working on" line before the run ends.
-	go func() {
-		waitPollStarted(t, rawLog)
-		os.WriteFile(signals.CurrentTask, []byte("fix duplicate log"), 0o644)
-		<-taskDetected
-		os.WriteFile(signals.Complete, []byte("done"), 0o644)
-	}()
-
-	cfg := RunConfig{
-		WorkDir:      dir,
-		RalphDir:     dir,
-		Prompt:       "echo test",
-		RawLog:       rawLog,
-		Signals:      signals,
-		TaskID:       "ralph-ez87",
-		PollInterval: 100 * time.Millisecond,
-	}
-
-	runWithCommand(t, &runner, cfg, "sleep", "1")
-
-	for _, msg := range log.logs {
-		if strings.Contains(msg, "Working on") {
-			t.Errorf("poller emitted duplicate 'Working on' log: %s", msg)
-		}
-	}
-}
-
-// Verifies that Run handles a process that exits on its own (no signal),
-// and still does the final signal check. This covers the case where Claude
-// crashes or hits a rate limit.
+// Verifies that a process that exits without a structured result is not a
+// completion. This covers the case where Claude crashes or hits a rate limit.
 func TestRun_ProcessExitsWithoutSignal(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
 
 	log := &testLogger{}
 	runner := Runner{Logger: log}
@@ -895,46 +534,14 @@ func TestRun_ProcessExitsWithoutSignal(t *testing.T) {
 		RalphDir:     dir,
 		Prompt:       "echo test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		PollInterval: 100 * time.Millisecond,
 	}
 
 	// Use a command that exits immediately.
 	result := runWithCommand(t, &runner, cfg, "true")
 
-	if result.SignalDetected {
-		t.Error("expected SignalDetected to be false when no signal written")
-	}
-}
-
-// Verifies that ClearSignals is called at the start of Run, so stale signals
-// from a previous iteration don't cause false detection.
-func TestRun_ClearsSignalsBeforeStart(t *testing.T) {
-	dir := t.TempDir()
-	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
-
-	// Pre-create stale signals.
-	os.WriteFile(signals.Complete, []byte("stale"), 0o644)
-	os.WriteFile(signals.CurrentTask, []byte("stale task"), 0o644)
-
-	log := &testLogger{}
-	runner := Runner{Logger: log}
-
-	cfg := RunConfig{
-		WorkDir:      dir,
-		RalphDir:     dir,
-		Prompt:       "echo test",
-		RawLog:       rawLog,
-		Signals:      signals,
-		PollInterval: 100 * time.Millisecond,
-	}
-
-	// Process exits immediately; stale signals should have been cleared.
-	result := runWithCommand(t, &runner, cfg, "true")
-
-	if result.SignalDetected {
-		t.Error("stale signals should have been cleared before polling")
+	if result.Completed {
+		t.Error("expected Completed to be false when no signal written")
 	}
 }
 
@@ -945,7 +552,6 @@ func TestRun_ClearsSignalsBeforeStart(t *testing.T) {
 func TestPoll_IdleTimeoutKillsSession(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
 
 	log := &testLogger{}
 	runner := Runner{Logger: log}
@@ -955,7 +561,6 @@ func TestPoll_IdleTimeoutKillsSession(t *testing.T) {
 		RalphDir:     dir,
 		Prompt:       "echo test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		PollInterval: 50 * time.Millisecond,
 		Timeouts:     Timeouts{Idle: 200 * time.Millisecond},
 	}
@@ -965,8 +570,8 @@ func TestPoll_IdleTimeoutKillsSession(t *testing.T) {
 	if !result.IdleTimeout {
 		t.Error("expected IdleTimeout to be true")
 	}
-	if result.SignalDetected {
-		t.Error("expected SignalDetected to be false on idle timeout")
+	if result.Completed {
+		t.Error("expected Completed to be false on idle timeout")
 	}
 }
 
@@ -975,7 +580,6 @@ func TestPoll_IdleTimeoutKillsSession(t *testing.T) {
 func TestPoll_ActivityResetsIdleTimer(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
 
 	log := &testLogger{}
 	runner := Runner{Logger: log}
@@ -1003,7 +607,7 @@ func TestPoll_ActivityResetsIdleTimer(t *testing.T) {
 	go func() {
 		start := time.Now()
 		waitElapsed(t, start, 400*time.Millisecond, "activity to outlast idle timeout")
-		os.WriteFile(signals.Complete, []byte("done"), 0o644)
+		finishAgent(rawLog)
 		close(stop)
 	}()
 
@@ -1012,18 +616,17 @@ func TestPoll_ActivityResetsIdleTimer(t *testing.T) {
 		RalphDir:     dir,
 		Prompt:       "echo test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		PollInterval: 50 * time.Millisecond,
 		Timeouts:     Timeouts{Idle: 200 * time.Millisecond},
 	}
 
-	result := runWithCommand(t, &runner, cfg, "sleep", "1")
+	result := runWithCommand(t, &runner, cfg, "sh", releasableAgentArgs(rawLog)...)
 
 	if result.IdleTimeout {
 		t.Error("expected IdleTimeout to be false when activity resets timer")
 	}
-	if !result.SignalDetected {
-		t.Error("expected SignalDetected to be true")
+	if !result.Completed {
+		t.Error("expected Completed to be true")
 	}
 }
 
@@ -1035,7 +638,6 @@ func TestPoll_ActivityResetsIdleTimer(t *testing.T) {
 func TestPoll_OversizedRawLogLineDoesNotBreakIdleDetection(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
 
 	log := &testLogger{}
 	runner := Runner{Logger: log}
@@ -1076,7 +678,7 @@ func TestPoll_OversizedRawLogLineDoesNotBreakIdleDetection(t *testing.T) {
 	// Complete after the activity has lived past the 200ms idle timeout.
 	go func() {
 		waitElapsed(t, time.Now(), 500*time.Millisecond, "activity to outlast idle timeout")
-		os.WriteFile(signals.Complete, []byte("done"), 0o644)
+		finishAgent(rawLog)
 		close(stop)
 	}()
 
@@ -1085,18 +687,17 @@ func TestPoll_OversizedRawLogLineDoesNotBreakIdleDetection(t *testing.T) {
 		RalphDir:     dir,
 		Prompt:       "echo test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		PollInterval: 50 * time.Millisecond,
 		Timeouts:     Timeouts{Idle: 200 * time.Millisecond},
 	}
 
-	result := runWithCommand(t, &runner, cfg, "sleep", "1")
+	result := runWithCommand(t, &runner, cfg, "sh", releasableAgentArgs(rawLog)...)
 
 	if result.IdleTimeout {
 		t.Error("expected no idle timeout — oversized raw log line should not break activity detection")
 	}
-	if !result.SignalDetected {
-		t.Error("expected SignalDetected to be true")
+	if !result.Completed {
+		t.Error("expected Completed to be true")
 	}
 }
 
@@ -1106,23 +707,22 @@ func TestPoll_OversizedRawLogLineDoesNotBreakIdleDetection(t *testing.T) {
 func TestRun_LogsSystemStatusEvents(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
 
 	log := &testLogger{}
 	runner := Runner{Logger: log}
 
 	// Inject the status event after poll has seeded its raw-log read offset, then
-	// signal completion. poll seeds logOffset from the raw log's size at startup,
+	// the completion. poll seeds logOffset from the raw log's size at startup,
 	// so a line appended before that seed would be skipped; this short elapsed
 	// wait (not a bare sleep) lets the seed happen first. A single poll iteration
-	// scans new lines (logging the status) before it checks the completion
-	// signal, so the status is logged before the run ends — no second delay.
+	// scans new lines (logging the status) while the agent is still running, so
+	// the status is logged before the run ends — no second delay.
 	go func() {
 		waitElapsed(t, time.Now(), 50*time.Millisecond, "poll to seed raw-log offset")
 		f, _ := os.OpenFile(rawLog, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 		fmt.Fprintln(f, `{"type":"system","subtype":"status","status":"connected"}`)
 		f.Close()
-		os.WriteFile(signals.Complete, []byte("done"), 0o644)
+		finishAgent(rawLog)
 	}()
 
 	cfg := RunConfig{
@@ -1130,13 +730,12 @@ func TestRun_LogsSystemStatusEvents(t *testing.T) {
 		RalphDir:     dir,
 		Prompt:       "echo test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		PollInterval: 50 * time.Millisecond,
 	}
 
-	result := runWithCommand(t, &runner, cfg, "sleep", "1")
-	if !result.SignalDetected {
-		t.Error("expected SignalDetected to be true")
+	result := runWithCommand(t, &runner, cfg, "sh", releasableAgentArgs(rawLog)...)
+	if !result.Completed {
+		t.Error("expected Completed to be true")
 	}
 
 	found := false
@@ -1158,7 +757,6 @@ func TestRun_LogsSystemStatusEvents(t *testing.T) {
 func TestRun_CompactingEventKillsAgent(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
 
 	log := &testLogger{}
 	runner := Runner{Logger: log}
@@ -1179,7 +777,6 @@ func TestRun_CompactingEventKillsAgent(t *testing.T) {
 		RalphDir:     dir,
 		Prompt:       "echo test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		PollInterval: pollInterval,
 	}
 
@@ -1190,8 +787,8 @@ func TestRun_CompactingEventKillsAgent(t *testing.T) {
 	if !result.Compacted {
 		t.Errorf("expected Compacted=true, got result=%+v", result)
 	}
-	if result.SignalDetected {
-		t.Error("expected SignalDetected=false when killed by compaction")
+	if result.Completed {
+		t.Error("expected Completed=false when killed by compaction")
 	}
 	if elapsed > 2*pollInterval+200*time.Millisecond {
 		t.Errorf("expected kill within 2 poll intervals, took %s", elapsed)
@@ -1200,7 +797,7 @@ func TestRun_CompactingEventKillsAgent(t *testing.T) {
 
 // TestRun_PromptTooLongTriggersCompactedResult verifies that with
 // auto-compaction disabled, the process fails hard with "Prompt is too long"
-// (Claude Code's 200K hard-limit message) instead of emitting a compacting
+// (Claude Code's context-window hard-limit message) instead of emitting a compacting
 // status event. Run() must detect that string in the raw log after the
 // process exits and report Result{Compacted: true} — the same too-big signal
 // the loop already routes through its ship-or-skip handler — so a genuinely
@@ -1208,7 +805,6 @@ func TestRun_CompactingEventKillsAgent(t *testing.T) {
 func TestRun_PromptTooLongTriggersCompactedResult(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
 
 	log := &testLogger{}
 	runner := &Runner{
@@ -1229,15 +825,14 @@ func TestRun_PromptTooLongTriggersCompactedResult(t *testing.T) {
 		RalphDir:     dir,
 		Prompt:       "test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		PollInterval: 50 * time.Millisecond,
 	})
 
 	if !result.Compacted {
 		t.Errorf("expected Compacted=true when raw log contains 'Prompt is too long', got result=%+v", result)
 	}
-	if result.SignalDetected {
-		t.Error("expected SignalDetected=false when the run fails on the context limit")
+	if result.Completed {
+		t.Error("expected Completed=false when the run fails on the context limit")
 	}
 }
 
@@ -1269,7 +864,6 @@ func TestRun_PromptTooLongFromEarlierRunIsIgnored(t *testing.T) {
 		RalphDir:     dir,
 		Prompt:       "test",
 		RawLog:       rawLog,
-		Signals:      DefaultSignalPaths(dir),
 		PollInterval: 50 * time.Millisecond,
 	})
 	if err != nil {
@@ -1287,7 +881,6 @@ func TestRun_PromptTooLongFromEarlierRunIsIgnored(t *testing.T) {
 func TestRun_NormalFailureDoesNotTriggerCompacted(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
 
 	log := &testLogger{}
 	runner := &Runner{
@@ -1308,7 +901,6 @@ func TestRun_NormalFailureDoesNotTriggerCompacted(t *testing.T) {
 		RalphDir:     dir,
 		Prompt:       "test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		PollInterval: 50 * time.Millisecond,
 	})
 
@@ -1326,7 +918,6 @@ func TestRun_NormalFailureDoesNotTriggerCompacted(t *testing.T) {
 func TestRun_IdleTimeoutWithThrottleEvidenceReclassifiesAsRateLimited(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
 
 	log := &testLogger{}
 	runner := &Runner{
@@ -1347,7 +938,6 @@ func TestRun_IdleTimeoutWithThrottleEvidenceReclassifiesAsRateLimited(t *testing
 		RalphDir:     dir,
 		Prompt:       "test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		PollInterval: 50 * time.Millisecond,
 		Timeouts:     Timeouts{Idle: 200 * time.Millisecond},
 	})
@@ -1394,7 +984,6 @@ func TestRun_ThrottleEvidenceFromEarlierRunIsIgnored(t *testing.T) {
 		RalphDir:     dir,
 		Prompt:       "test",
 		RawLog:       rawLog,
-		Signals:      DefaultSignalPaths(dir),
 		PollInterval: 50 * time.Millisecond,
 	})
 	if err != nil {
@@ -1405,22 +994,20 @@ func TestRun_ThrottleEvidenceFromEarlierRunIsIgnored(t *testing.T) {
 	}
 }
 
-// A fix agent runs inside OnSignal and appends to the main run's raw log, and
-// its own RateLimited result does not reach the loop. The main run must still
-// surface the limit, or the loop treats the rejection as ordinary "agent
-// continues" and keeps relaunching agents that cannot start.
-func TestRun_FixAgentThrottleDuringOnSignalReportsRateLimited(t *testing.T) {
+// A fix agent runs inside OnComplete and appends to the main run's raw log,
+// and its own RateLimited result does not reach the loop. The main run must
+// still surface the limit, or the loop treats the rejection as an ordinary
+// failed attempt and keeps relaunching agents that cannot start.
+func TestRun_FixAgentThrottleDuringOnCompleteReportsRateLimited(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
-	release := filepath.Join(dir, "release")
 	const resetsAt = 1793389800
 
 	runner := &Runner{
 		Logger: &testLogger{},
 		CmdFactory: func(cfg RunConfig, raw *os.File) *exec.Cmd {
-			script := fmt.Sprintf(`echo done > %q; while [ ! -f %q ]; do sleep 0.05; done`, signals.Complete, release)
-			cmd := exec.Command("sh", "-c", script)
+			name, args := completingAgent("", OutcomeChanged, "done")
+			cmd := exec.Command(name, args...)
 			cmd.Dir = cfg.WorkDir
 			cmd.Stdout = raw
 			cmd.Stderr = raw
@@ -1435,9 +1022,8 @@ func TestRun_FixAgentThrottleDuringOnSignalReportsRateLimited(t *testing.T) {
 		RalphDir:     dir,
 		Prompt:       "test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		PollInterval: 50 * time.Millisecond,
-		OnSignal: func(summary string) bool {
+		OnComplete: func(summary string) bool {
 			f, err := os.OpenFile(rawLog, os.O_APPEND|os.O_WRONLY, 0o644)
 			if err != nil {
 				t.Error(err)
@@ -1445,7 +1031,6 @@ func TestRun_FixAgentThrottleDuringOnSignalReportsRateLimited(t *testing.T) {
 			}
 			fmt.Fprintf(f, `{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":%d,"rateLimitType":"five_hour"}}`+"\n", resetsAt)
 			f.Close()
-			os.WriteFile(release, nil, 0o644)
 			return false
 		},
 	})
@@ -1465,7 +1050,6 @@ func TestRun_FixAgentThrottleDuringOnSignalReportsRateLimited(t *testing.T) {
 func TestPoll_ProgressTimeoutShorterThanDefault(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
 
 	log := &testLogger{}
 	runner := Runner{Logger: log}
@@ -1475,7 +1059,6 @@ func TestPoll_ProgressTimeoutShorterThanDefault(t *testing.T) {
 		RalphDir:     dir,
 		Prompt:       "echo test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		PollInterval: 50 * time.Millisecond,
 		Timeouts:     Timeouts{Idle: 5 * time.Second, IdleProgress: 200 * time.Millisecond},
 	}
@@ -1505,7 +1088,6 @@ func TestPoll_ProgressTimeoutShorterThanDefault(t *testing.T) {
 func TestPoll_ZeroIdleTimeoutDisablesDetection(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
 
 	log := &testLogger{}
 	runner := Runner{Logger: log}
@@ -1514,7 +1096,7 @@ func TestPoll_ZeroIdleTimeoutDisablesDetection(t *testing.T) {
 	// normally.
 	go func() {
 		waitPollStarted(t, rawLog)
-		os.WriteFile(signals.Complete, []byte("done"), 0o644)
+		finishAgent(rawLog)
 	}()
 
 	cfg := RunConfig{
@@ -1522,18 +1104,17 @@ func TestPoll_ZeroIdleTimeoutDisablesDetection(t *testing.T) {
 		RalphDir:     dir,
 		Prompt:       "echo test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		PollInterval: 50 * time.Millisecond,
 		Timeouts:     Timeouts{Idle: 0},
 	}
 
-	result := runWithCommand(t, &runner, cfg, "sleep", "1")
+	result := runWithCommand(t, &runner, cfg, "sh", releasableAgentArgs(rawLog)...)
 
 	if result.IdleTimeout {
 		t.Error("expected no idle timeout when IdleTimeout is 0")
 	}
-	if !result.SignalDetected {
-		t.Error("expected SignalDetected to be true")
+	if !result.Completed {
+		t.Error("expected Completed to be true")
 	}
 }
 
@@ -1543,7 +1124,6 @@ func TestPoll_ZeroIdleTimeoutDisablesDetection(t *testing.T) {
 func TestPoll_WallClockTimeoutKillsSession(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
 
 	log := &testLogger{}
 	runner := Runner{Logger: log}
@@ -1571,7 +1151,6 @@ func TestPoll_WallClockTimeoutKillsSession(t *testing.T) {
 		RalphDir:     dir,
 		Prompt:       "echo test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		PollInterval: 50 * time.Millisecond,
 		Timeouts:     Timeouts{Idle: 5 * time.Second, MaxRun: 200 * time.Millisecond},
 	}
@@ -1584,8 +1163,8 @@ func TestPoll_WallClockTimeoutKillsSession(t *testing.T) {
 	if result.IdleTimeout {
 		t.Error("expected IdleTimeout to be false (activity was continuous)")
 	}
-	if result.SignalDetected {
-		t.Error("expected SignalDetected to be false on wall-clock timeout")
+	if result.Completed {
+		t.Error("expected Completed to be false on wall-clock timeout")
 	}
 }
 
@@ -1594,7 +1173,6 @@ func TestPoll_WallClockTimeoutKillsSession(t *testing.T) {
 func TestPoll_ZeroMaxRunDurationDisables(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
 
 	log := &testLogger{}
 	runner := Runner{Logger: log}
@@ -1602,7 +1180,7 @@ func TestPoll_ZeroMaxRunDurationDisables(t *testing.T) {
 	// Write completion once poll starts — with zero wall-clock cap, it should complete.
 	go func() {
 		waitPollStarted(t, rawLog)
-		os.WriteFile(signals.Complete, []byte("done"), 0o644)
+		finishAgent(rawLog)
 	}()
 
 	cfg := RunConfig{
@@ -1610,18 +1188,17 @@ func TestPoll_ZeroMaxRunDurationDisables(t *testing.T) {
 		RalphDir:     dir,
 		Prompt:       "echo test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		PollInterval: 50 * time.Millisecond,
 		Timeouts:     Timeouts{MaxRun: 0},
 	}
 
-	result := runWithCommand(t, &runner, cfg, "sleep", "1")
+	result := runWithCommand(t, &runner, cfg, "sh", releasableAgentArgs(rawLog)...)
 
 	if result.WallClockTimeout {
 		t.Error("expected no wall-clock timeout when MaxRunDuration is 0")
 	}
-	if !result.SignalDetected {
-		t.Error("expected SignalDetected to be true")
+	if !result.Completed {
+		t.Error("expected Completed to be true")
 	}
 }
 
@@ -1767,7 +1344,6 @@ func TestIsContentActivity_MessageDeltaNoStopReasonIsFalse(t *testing.T) {
 func TestPoll_RateLimitEventsDoNotPreventIdleTimeout(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
 
 	log := &testLogger{}
 	runner := Runner{Logger: log}
@@ -1796,7 +1372,6 @@ func TestPoll_RateLimitEventsDoNotPreventIdleTimeout(t *testing.T) {
 		RalphDir:     dir,
 		Prompt:       "echo test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		PollInterval: 50 * time.Millisecond,
 		Timeouts:     Timeouts{Idle: 200 * time.Millisecond},
 	}
@@ -1813,7 +1388,6 @@ func TestPoll_RateLimitEventsDoNotPreventIdleTimeout(t *testing.T) {
 func TestPoll_ThrottledRateLimitEventKillsSession(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
 
 	log := &testLogger{}
 	runner := Runner{Logger: log}
@@ -1823,7 +1397,6 @@ func TestPoll_ThrottledRateLimitEventKillsSession(t *testing.T) {
 		RalphDir:     dir,
 		Prompt:       "test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		PollInterval: 50 * time.Millisecond,
 	}
 
@@ -1854,7 +1427,6 @@ func TestPoll_ThrottledRateLimitEventKillsSession(t *testing.T) {
 func TestPoll_AllowedWarningRateLimitEventLogsOnce(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
 
 	log := &testLogger{}
 	runner := Runner{Logger: log}
@@ -1864,7 +1436,6 @@ func TestPoll_AllowedWarningRateLimitEventLogsOnce(t *testing.T) {
 		RalphDir:     dir,
 		Prompt:       "test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		PollInterval: 50 * time.Millisecond,
 		Timeouts:     Timeouts{Idle: 400 * time.Millisecond},
 	}
@@ -1906,7 +1477,6 @@ func TestPoll_AllowedWarningRateLimitEventLogsOnce(t *testing.T) {
 func TestPoll_RateLimitAllowedBackIn_LogsOnce(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
 
 	log := &testLogger{}
 	runner := Runner{Logger: log}
@@ -1916,7 +1486,6 @@ func TestPoll_RateLimitAllowedBackIn_LogsOnce(t *testing.T) {
 		RalphDir:     dir,
 		Prompt:       "test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		PollInterval: 50 * time.Millisecond,
 		Timeouts:     Timeouts{Idle: 500 * time.Millisecond},
 	}
@@ -1967,7 +1536,6 @@ func TestPoll_RateLimitAllowedBackIn_LogsOnce(t *testing.T) {
 func TestPoll_RateLimitConsumingExtendedUsage_LogsOnce(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
 
 	log := &testLogger{}
 	runner := Runner{Logger: log}
@@ -1977,7 +1545,6 @@ func TestPoll_RateLimitConsumingExtendedUsage_LogsOnce(t *testing.T) {
 		RalphDir:     dir,
 		Prompt:       "test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		PollInterval: 50 * time.Millisecond,
 		Timeouts:     Timeouts{Idle: 500 * time.Millisecond},
 	}
@@ -2029,7 +1596,6 @@ func TestPoll_RateLimitConsumingExtendedUsage_LogsOnce(t *testing.T) {
 func TestPoll_RateLimitNowUsingOverage_LogsOnce(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
 
 	log := &testLogger{}
 	runner := Runner{Logger: log}
@@ -2039,7 +1605,6 @@ func TestPoll_RateLimitNowUsingOverage_LogsOnce(t *testing.T) {
 		RalphDir:     dir,
 		Prompt:       "test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		PollInterval: 50 * time.Millisecond,
 		Timeouts:     Timeouts{Idle: 500 * time.Millisecond},
 	}
@@ -2248,12 +1813,9 @@ func TestStopProcessGroup_NilCmd(t *testing.T) {
 
 // --- Test helpers ---
 
-// waitPollStarted blocks until runWithCommand has cleared stale signals and
-// created the raw log — the observable precondition that the poll loop is about
-// to begin. runWithCommand clears signals (line order matters) and only then
-// creates rawLog, so the raw log's existence proves clearSignals has already
-// run. A producer goroutine that writes a signal file after this point cannot be
-// wiped by clearSignals, removing the need for an arbitrary startup delay.
+// waitPollStarted blocks until runWithCommand has created the raw log — the
+// observable precondition that the poll loop is about to begin — removing the
+// need for an arbitrary startup delay before a producer goroutine acts.
 func waitPollStarted(t *testing.T, rawLog string) {
 	t.Helper()
 	testutil.WaitForSignalFile(t, 2*time.Second, rawLog)
@@ -2269,6 +1831,44 @@ func waitElapsed(t *testing.T, start time.Time, d time.Duration, desc string) {
 	})
 }
 
+// resultEventLine builds the final stream-json result event an agent emits
+// when it ends its turn with a structured completion.
+func resultEventLine(outcome Outcome, summary, sessionID string) string {
+	return fmt.Sprintf(`{"type":"result","subtype":"success","is_error":false,"session_id":%q,"structured_output":{"outcome":%q,"summary":%q}}`, sessionID, outcome, summary)
+}
+
+// appendResultEvent appends a structured completion to the raw log, as the
+// agent's final stream event would.
+func appendResultEvent(rawLog string, outcome Outcome, summary string) {
+	f, _ := os.OpenFile(rawLog, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	fmt.Fprintln(f, resultEventLine(outcome, summary, "sess-test"))
+	f.Close()
+}
+
+// finishAgent appends a structured completion to the raw log and lets the
+// releasableAgent process exit — an agent ending its turn mid-test.
+func finishAgent(rawLog string) {
+	appendResultEvent(rawLog, OutcomeChanged, "done")
+	os.WriteFile(rawLog+".release", nil, 0o644)
+}
+
+// releasableAgentArgs are sh arguments for a stand-in agent that runs until
+// finishAgent releases it (bounded at ~10s so a broken test cannot hang).
+func releasableAgentArgs(rawLog string) []string {
+	return []string{"-c", `i=0; while [ ! -f "$0" ] && [ $i -lt 500 ]; do sleep 0.02; i=$((i+1)); done`, rawLog + ".release"}
+}
+
+// completingAgent returns a command that writes a structured completion to
+// stdout (the raw log) after running prelude, simulating an agent that ends
+// its turn. prelude is a shell snippet (e.g. "sleep 0.5") or empty.
+func completingAgent(prelude string, outcome Outcome, summary string) (string, []string) {
+	script := `printf '%s\n' "$0"`
+	if prelude != "" {
+		script = prelude + "; " + script
+	}
+	return "sh", []string{"-c", script, resultEventLine(outcome, summary, "sess-test")}
+}
+
 // runWithCommand replaces the claude command with an arbitrary command for
 // testing. It directly manipulates the exec.Cmd instead of going through
 // the full Run path (which hardcodes "claude").
@@ -2279,13 +1879,15 @@ func runWithCommand(t *testing.T, r *Runner, cfg RunConfig, name string, args ..
 		cfg.PollInterval = 100 * time.Millisecond
 	}
 
-	clearSignals(cfg.Signals)
-
 	rawLog, err := os.OpenFile(cfg.RawLog, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer rawLog.Close()
+	var runLogStart int64
+	if info, err := rawLog.Stat(); err == nil {
+		runLogStart = info.Size()
+	}
 
 	cmd := exec.Command(name, args...)
 	cmd.Dir = cfg.WorkDir
@@ -2301,21 +1903,9 @@ func runWithCommand(t *testing.T, r *Runner, cfg RunConfig, name string, args ..
 
 	_ = cmd.Wait()
 
-	// Final signal check (mirrors Run behavior).
-	// Skip if feedback was detected — the agent should restart, not complete.
-	if !result.SignalDetected && !result.FeedbackKill {
-		if cfg.Signals.NoCodeNeeded != "" && hasSignal(cfg.Signals.NoCodeNeeded) {
-			result.SignalDetected = true
-			result.NoCodeNeeded = true
-			result.Summary = readFirstLine(cfg.Signals.NoCodeNeeded)
-			if result.Summary == "" {
-				result.Summary = "confirmed no code changes needed"
-			}
-		} else if hasSignal(cfg.Signals.Complete) || hasSignal(cfg.Signals.AllComplete) {
-			result.SignalDetected = true
-			result.AllComplete = hasSignal(cfg.Signals.AllComplete)
-			result.Summary = readSignalSummary(cfg.Signals)
-		}
+	// Completion read (mirrors Run behavior).
+	if !result.FeedbackKill && !result.Killed() {
+		result = r.readCompletion(cfg, runLogStart, result)
 	}
 
 	return result
@@ -2345,7 +1935,6 @@ func TestRun_CleansUpStreamingOnReturn(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
 	logFile := filepath.Join(dir, "loop.log")
-	signals := DefaultSignalPaths(dir)
 
 	runner := &Runner{
 		Logger: &testLogger{},
@@ -2375,7 +1964,6 @@ func TestRun_CleansUpStreamingOnReturn(t *testing.T) {
 		Prompt:       "test",
 		RawLog:       rawLog,
 		LogFile:      logFile,
-		Signals:      signals,
 		PollInterval: 50 * time.Millisecond,
 	})
 	if err != nil {
@@ -2409,7 +1997,6 @@ func TestRun_KillsProcessOnContextCancel(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
 	logFile := filepath.Join(dir, "loop.log")
-	signals := DefaultSignalPaths(dir)
 
 	pidFile := filepath.Join(dir, "cmd.pid")
 	runner := &Runner{
@@ -2443,7 +2030,6 @@ func TestRun_KillsProcessOnContextCancel(t *testing.T) {
 		Prompt:       "test",
 		RawLog:       rawLog,
 		LogFile:      logFile,
-		Signals:      signals,
 		PollInterval: 50 * time.Millisecond,
 	})
 	if err != nil {
@@ -2471,7 +2057,6 @@ func TestRun_SecondCallStopsPreviousStreaming(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
 	logFile := filepath.Join(dir, "loop.log")
-	signals := DefaultSignalPaths(dir)
 
 	var callCount atomic.Int32
 	pidFile1 := filepath.Join(dir, "cmd1.pid")
@@ -2534,7 +2119,6 @@ func TestRun_SecondCallStopsPreviousStreaming(t *testing.T) {
 		Prompt:       "test",
 		RawLog:       rawLog,
 		LogFile:      logFile,
-		Signals:      signals,
 		PollInterval: 50 * time.Millisecond,
 	})
 	if err != nil {
@@ -2558,63 +2142,6 @@ func TestRun_SecondCallStopsPreviousStreaming(t *testing.T) {
 	defer runner.mu.Unlock()
 	if runner.filterStop != nil || runner.tailStop != nil {
 		t.Error("streaming channels should be nil after Run() returns")
-	}
-}
-
-// Proves that after detecting a completion signal, the orchestrator waits for
-// the raw log to stop being modified before killing the agent. This prevents
-// truncation of the agent's final output (e.g., completion summary).
-func TestRun_WaitsForOutputAfterSignal(t *testing.T) {
-	dir := t.TempDir()
-	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
-
-	log := &testLogger{}
-	runner := Runner{Logger: log}
-
-	// Simulate: signal file appears once poll is running, then the raw log keeps
-	// being written for ~500ms (5 writes paced 100ms apart). The post-signal
-	// cadence is genuine load that must keep the raw log fresh, so it is paced
-	// via elapsed-time waits rather than bare sleeps.
-	go func() {
-		waitPollStarted(t, rawLog)
-		tmp := signals.Complete + ".tmp"
-		os.WriteFile(tmp, []byte("task finished"), 0o644)
-		os.Rename(tmp, signals.Complete)
-
-		// Agent still writing output after signal.
-		for i := 0; i < 5; i++ {
-			waitElapsed(t, time.Now(), 100*time.Millisecond, "post-signal output cadence")
-			f, _ := os.OpenFile(rawLog, os.O_APPEND|os.O_WRONLY, 0o644)
-			fmt.Fprintln(f, `{"type":"content_block_delta","delta":{"text":"finishing up"}}`)
-			f.Close()
-		}
-	}()
-
-	cfg := RunConfig{
-		WorkDir:      dir,
-		RalphDir:     dir,
-		Prompt:       "echo test",
-		RawLog:       rawLog,
-		Signals:      signals,
-		PollInterval: 100 * time.Millisecond,
-	}
-
-	start := time.Now()
-	result := runWithCommand(t, &runner, cfg, "sleep", "1")
-	elapsed := time.Since(start)
-
-	if !result.SignalDetected {
-		t.Error("expected SignalDetected to be true")
-	}
-	// Should have waited at least 500ms after signal (5 writes * 100ms) plus
-	// the settle period, not killed immediately on signal detection.
-	if elapsed < 700*time.Millisecond {
-		t.Errorf("expected grace period after signal, but killed in %s", elapsed)
-	}
-	// But shouldn't wait forever — should finish within a few seconds.
-	if elapsed > 5*time.Second {
-		t.Errorf("grace period took too long: %s", elapsed)
 	}
 }
 
@@ -2818,7 +2345,6 @@ func matchesGlob(pattern, s string) bool {
 func TestRun_LLMEmitsIncludeModel(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
 	const model = "claude-sonnet-4-5-20241022"
 
 	log := &testLogger{}
@@ -2840,7 +2366,6 @@ func TestRun_LLMEmitsIncludeModel(t *testing.T) {
 		RalphDir:     dir,
 		Prompt:       "test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		PollInterval: 100 * time.Millisecond,
 		Model:        model,
 	})
@@ -2859,42 +2384,34 @@ func TestRun_LLMEmitsIncludeModel(t *testing.T) {
 	}
 }
 
-// Verifies that writing .signal_no_code_needed causes the poll loop to return
-// Result{SignalDetected: true, NoCodeNeeded: true} without calling OnSignal.
-// This is the "already fixed / not a bug" close path — no commit check.
-func TestRun_DetectsNoCodeNeededSignal(t *testing.T) {
+// Verifies that a no_code_needed outcome returns Result{Completed: true,
+// NoCodeNeeded: true} without calling OnComplete. This is the "already
+// fixed / not a bug" close path — the loop verifies it with no commit check.
+func TestRun_DetectsNoCodeNeededOutcome(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
 
 	log := &testLogger{}
 	runner := Runner{Logger: log}
 
-	onSignalCalled := false
-	go func() {
-		waitPollStarted(t, rawLog)
-		tmp := signals.NoCodeNeeded + ".tmp"
-		os.WriteFile(tmp, []byte("bug already fixed in main"), 0o644)
-		os.Rename(tmp, signals.NoCodeNeeded)
-	}()
-
+	onCompleteCalled := false
 	cfg := RunConfig{
 		WorkDir:      dir,
 		RalphDir:     dir,
 		Prompt:       "echo test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		PollInterval: 100 * time.Millisecond,
-		OnSignal: func(summary string) bool {
-			onSignalCalled = true
+		OnComplete: func(summary string) bool {
+			onCompleteCalled = true
 			return true
 		},
 	}
 
-	result := runWithCommand(t, &runner, cfg, "sleep", "1")
+	name, args := completingAgent("", OutcomeNoCodeNeeded, "bug already fixed in main")
+	result := runWithCommand(t, &runner, cfg, name, args...)
 
-	if !result.SignalDetected {
-		t.Error("expected SignalDetected to be true")
+	if !result.Completed {
+		t.Error("expected Completed to be true")
 	}
 	if !result.NoCodeNeeded {
 		t.Error("expected NoCodeNeeded to be true")
@@ -2902,50 +2419,11 @@ func TestRun_DetectsNoCodeNeededSignal(t *testing.T) {
 	if result.Summary != "bug already fixed in main" {
 		t.Errorf("Summary = %q, want %q", result.Summary, "bug already fixed in main")
 	}
-	if result.OnSignalUsed {
-		t.Error("expected OnSignalUsed to be false — no-code-needed bypasses OnSignal")
+	if result.OnCompleteUsed {
+		t.Error("expected OnCompleteUsed to be false — no-code-needed bypasses OnComplete")
 	}
-	if onSignalCalled {
-		t.Error("OnSignal should not be called when NoCodeNeeded signal is detected")
-	}
-}
-
-// Verifies that .signal_no_code_needed is detected after process exit (final
-// signal check in runWithCommand), matching how .signal_complete is handled.
-// The process writes the signal file itself before exiting so it's present
-// when the final check runs.
-func TestRun_DetectsNoCodeNeededSignalAfterExit(t *testing.T) {
-	dir := t.TempDir()
-	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
-
-	log := &testLogger{}
-	runner := Runner{Logger: log}
-
-	cfg := RunConfig{
-		WorkDir:  dir,
-		RalphDir: dir,
-		Prompt:   "echo test",
-		RawLog:   rawLog,
-		Signals:  signals,
-		// Long poll interval so the signal is not caught mid-run.
-		PollInterval: 2 * time.Second,
-	}
-
-	// The process writes the signal file and exits immediately. The poll loop
-	// won't fire before exit (PollInterval > process lifetime), so detection
-	// must happen in the final signal check.
-	result := runWithCommand(t, &runner, cfg, "bash", "-c",
-		"echo 'confirmed not a bug' > "+signals.NoCodeNeeded)
-
-	if !result.SignalDetected {
-		t.Error("expected SignalDetected to be true after process exit")
-	}
-	if !result.NoCodeNeeded {
-		t.Error("expected NoCodeNeeded to be true after process exit")
-	}
-	if result.Summary != "confirmed not a bug" {
-		t.Errorf("Summary = %q, want %q", result.Summary, "confirmed not a bug")
+	if onCompleteCalled {
+		t.Error("OnComplete should not be called for a no_code_needed outcome")
 	}
 }
 
@@ -3013,7 +2491,6 @@ func TestBuildAgentEnv_NoVenv(t *testing.T) {
 func TestPoll_HeartbeatEmittedDuringQuietRun(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
 
 	log := &testLogger{}
 	runner := Runner{Logger: log}
@@ -3029,7 +2506,7 @@ func TestPoll_HeartbeatEmittedDuringQuietRun(t *testing.T) {
 		f.Close()
 		// Quiet for 300ms (> 100ms heartbeat interval) before signaling completion.
 		waitElapsed(t, time.Now(), 300*time.Millisecond, "quiet window for heartbeat to fire")
-		os.WriteFile(signals.Complete, []byte("done"), 0o644)
+		finishAgent(rawLog)
 	}()
 
 	cfg := RunConfig{
@@ -3037,12 +2514,11 @@ func TestPoll_HeartbeatEmittedDuringQuietRun(t *testing.T) {
 		RalphDir:     dir,
 		Prompt:       "echo test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		PollInterval: 50 * time.Millisecond,
 		Timeouts:     Timeouts{Heartbeat: 100 * time.Millisecond},
 	}
 
-	runWithCommand(t, &runner, cfg, "sleep", "1")
+	runWithCommand(t, &runner, cfg, "sh", releasableAgentArgs(rawLog)...)
 
 	var found bool
 	for _, msg := range log.logs {
@@ -3061,7 +2537,6 @@ func TestPoll_HeartbeatEmittedDuringQuietRun(t *testing.T) {
 func TestPoll_NoHeartbeatDuringActiveOutput(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
 
 	log := &testLogger{}
 	runner := Runner{Logger: log}
@@ -3078,7 +2553,7 @@ func TestPoll_NoHeartbeatDuringActiveOutput(t *testing.T) {
 			fmt.Fprintln(f, `{"type":"content_block_delta","delta":{"text":"working"}}`)
 			f.Close()
 		}
-		os.WriteFile(signals.Complete, []byte("done"), 0o644)
+		finishAgent(rawLog)
 	}()
 
 	cfg := RunConfig{
@@ -3086,12 +2561,11 @@ func TestPoll_NoHeartbeatDuringActiveOutput(t *testing.T) {
 		RalphDir:     dir,
 		Prompt:       "echo test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		PollInterval: 50 * time.Millisecond,
 		Timeouts:     Timeouts{Heartbeat: 400 * time.Millisecond},
 	}
 
-	runWithCommand(t, &runner, cfg, "sleep", "5")
+	runWithCommand(t, &runner, cfg, "sh", releasableAgentArgs(rawLog)...)
 
 	for _, msg := range log.logs {
 		if strings.Contains(msg, "Agent alive") {
@@ -3106,7 +2580,6 @@ func TestPoll_NoHeartbeatDuringActiveOutput(t *testing.T) {
 func TestPoll_HeartbeatReportsIdleKillCountdown(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
 
 	log := &testLogger{}
 	runner := Runner{Logger: log}
@@ -3121,7 +2594,7 @@ func TestPoll_HeartbeatReportsIdleKillCountdown(t *testing.T) {
 		fmt.Fprintln(f, `{"type":"content_block_delta","delta":{"text":"thinking"}}`)
 		f.Close()
 		waitElapsed(t, time.Now(), 300*time.Millisecond, "quiet window for heartbeat to fire")
-		os.WriteFile(signals.Complete, []byte("done"), 0o644)
+		finishAgent(rawLog)
 	}()
 
 	cfg := RunConfig{
@@ -3129,12 +2602,11 @@ func TestPoll_HeartbeatReportsIdleKillCountdown(t *testing.T) {
 		RalphDir:     dir,
 		Prompt:       "echo test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		PollInterval: 50 * time.Millisecond,
 		Timeouts:     Timeouts{Idle: 5 * time.Second, Heartbeat: 100 * time.Millisecond},
 	}
 
-	runWithCommand(t, &runner, cfg, "sleep", "1")
+	runWithCommand(t, &runner, cfg, "sh", releasableAgentArgs(rawLog)...)
 
 	var found bool
 	for _, msg := range log.logs {
@@ -3155,7 +2627,6 @@ func TestPoll_HeartbeatReportsIdleKillCountdown(t *testing.T) {
 func TestPoll_WorkingHeartbeatDuringHiddenToolActivity(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
 
 	log := &testLogger{}
 	runner := Runner{Logger: log}
@@ -3171,7 +2642,7 @@ func TestPoll_WorkingHeartbeatDuringHiddenToolActivity(t *testing.T) {
 			fmt.Fprintln(f, `{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Grep","input":{"pattern":"scanNewLines"}}]}}`)
 			f.Close()
 		}
-		os.WriteFile(signals.Complete, []byte("done"), 0o644)
+		finishAgent(rawLog)
 	}()
 
 	cfg := RunConfig{
@@ -3179,12 +2650,11 @@ func TestPoll_WorkingHeartbeatDuringHiddenToolActivity(t *testing.T) {
 		RalphDir:     dir,
 		Prompt:       "echo test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		PollInterval: 50 * time.Millisecond,
 		Timeouts:     Timeouts{Heartbeat: 100 * time.Millisecond},
 	}
 
-	runWithCommand(t, &runner, cfg, "sleep", "2")
+	runWithCommand(t, &runner, cfg, "sh", releasableAgentArgs(rawLog)...)
 
 	var found bool
 	for _, msg := range log.logs {
@@ -3206,7 +2676,6 @@ func TestPoll_WorkingHeartbeatDuringHiddenToolActivity(t *testing.T) {
 func TestPoll_NoWorkingHeartbeatBelowInterval(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
 
 	log := &testLogger{}
 	runner := Runner{Logger: log}
@@ -3220,7 +2689,7 @@ func TestPoll_NoWorkingHeartbeatBelowInterval(t *testing.T) {
 			fmt.Fprintln(f, `{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Grep","input":{"pattern":"scanNewLines"}}]}}`)
 			f.Close()
 		}
-		os.WriteFile(signals.Complete, []byte("done"), 0o644)
+		finishAgent(rawLog)
 	}()
 
 	cfg := RunConfig{
@@ -3228,12 +2697,11 @@ func TestPoll_NoWorkingHeartbeatBelowInterval(t *testing.T) {
 		RalphDir:     dir,
 		Prompt:       "echo test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		PollInterval: 50 * time.Millisecond,
 		Timeouts:     Timeouts{Heartbeat: 5 * time.Second},
 	}
 
-	runWithCommand(t, &runner, cfg, "sleep", "2")
+	runWithCommand(t, &runner, cfg, "sh", releasableAgentArgs(rawLog)...)
 
 	for _, msg := range log.logs {
 		if strings.Contains(msg, "Agent working") {
@@ -3248,7 +2716,6 @@ func TestPoll_NoWorkingHeartbeatBelowInterval(t *testing.T) {
 func TestPoll_VerboseModeSuppressesWorkingHeartbeat(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
-	signals := DefaultSignalPaths(dir)
 
 	log := &testLogger{}
 	runner := Runner{Logger: log}
@@ -3261,7 +2728,7 @@ func TestPoll_VerboseModeSuppressesWorkingHeartbeat(t *testing.T) {
 			fmt.Fprintln(f, `{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Grep","input":{"pattern":"scanNewLines"}}]}}`)
 			f.Close()
 		}
-		os.WriteFile(signals.Complete, []byte("done"), 0o644)
+		finishAgent(rawLog)
 	}()
 
 	cfg := RunConfig{
@@ -3269,13 +2736,12 @@ func TestPoll_VerboseModeSuppressesWorkingHeartbeat(t *testing.T) {
 		RalphDir:     dir,
 		Prompt:       "echo test",
 		RawLog:       rawLog,
-		Signals:      signals,
 		Verbose:      true,
 		PollInterval: 50 * time.Millisecond,
 		Timeouts:     Timeouts{Heartbeat: 100 * time.Millisecond},
 	}
 
-	runWithCommand(t, &runner, cfg, "sleep", "2")
+	runWithCommand(t, &runner, cfg, "sh", releasableAgentArgs(rawLog)...)
 
 	for _, msg := range log.logs {
 		if strings.Contains(msg, "Agent working") {

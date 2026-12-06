@@ -2,10 +2,10 @@ package claude
 
 import (
 	"fmt"
+	"github.com/brokenalarms/ralph/internal/logging"
 	"strings"
 	"testing"
 	"time"
-	"github.com/brokenalarms/ralph/internal/logging"
 )
 
 func fixedClock(ts string) func() time.Time {
@@ -204,7 +204,7 @@ func TestFormatOutput_DoesNotTruncateDiagnosis(t *testing.T) {
 // Verifies that signal lines in FormatOutput get [signal] prefix instead of [r] [Bash].
 func TestFormatOutput_SignalLine(t *testing.T) {
 	f := &StreamFormatter{}
-	lines := f.FormatOutput(`[Bash] echo "Working on feature" > /path/.signal_current_task`)
+	lines := f.FormatOutput(`[StructuredOutput] changed: Working on feature`)
 	if len(lines) != 1 {
 		t.Fatalf("expected 1 line, got %d", len(lines))
 	}
@@ -212,18 +212,18 @@ func TestFormatOutput_SignalLine(t *testing.T) {
 	if !strings.Contains(plain, "[signal]") {
 		t.Errorf("signal write should show [signal] prefix, got: %q", plain)
 	}
-	if strings.Contains(plain, "[Bash]") {
-		t.Errorf("signal write should not show [Bash], got: %q", plain)
+	if strings.Contains(plain, "[StructuredOutput]") {
+		t.Errorf("signal write should not show the raw tool name, got: %q", plain)
 	}
-	if !strings.Contains(plain, "current_task") {
-		t.Errorf("signal write should show signal name, got: %q", plain)
+	if !strings.Contains(plain, "changed") {
+		t.Errorf("signal write should show the outcome, got: %q", plain)
 	}
 }
 
 // Verifies that signal lines get yellow color applied to the [signal] tag.
 func TestFormatOutput_SignalLineYellow(t *testing.T) {
 	f := &StreamFormatter{}
-	lines := f.FormatOutput(`[Bash] echo "task done" > /path/.signal_complete`)
+	lines := f.FormatOutput(`[StructuredOutput] changed: task done`)
 	if len(lines) != 1 {
 		t.Fatalf("expected 1 line, got %d", len(lines))
 	}
@@ -254,7 +254,7 @@ func TestFormatOutput_ShortProseUnchanged(t *testing.T) {
 // so without dedup the same [signal] line appears 2-3 times in the log.
 func TestFormatOutput_DeduplicatesSignalLines(t *testing.T) {
 	f := &StreamFormatter{}
-	signalLine := `[Bash] echo "Working on feature X" > /path/.ralph/.signal_current_task`
+	signalLine := `[StructuredOutput] changed: Working on feature X`
 
 	lines1 := f.FormatOutput(signalLine)
 	if len(lines1) != 1 {
@@ -279,12 +279,12 @@ func TestFormatOutput_DeduplicatesSignalLines(t *testing.T) {
 func TestFormatOutput_DifferentSignalsNotSuppressed(t *testing.T) {
 	f := &StreamFormatter{}
 
-	lines1 := f.FormatOutput(`[Bash] echo "task A" > /path/.signal_current_task`)
+	lines1 := f.FormatOutput(`[StructuredOutput] changed: task A`)
 	if len(lines1) != 1 {
 		t.Fatalf("first signal: expected 1 line, got %d", len(lines1))
 	}
 
-	lines2 := f.FormatOutput(`[Bash] echo "task B" > /path/.signal_current_task`)
+	lines2 := f.FormatOutput(`[StructuredOutput] changed: task B`)
 	if len(lines2) != 1 {
 		t.Fatalf("different signal: expected 1 line, got %d", len(lines2))
 	}
@@ -369,7 +369,7 @@ func TestFormatOutput_StripsMarkdown(t *testing.T) {
 // often with non-signal content between them.
 func TestFormatOutput_SignalDedupPersistsAcrossNonSignal(t *testing.T) {
 	f := &StreamFormatter{}
-	signalLine := `[Bash] echo "task done" > /path/.signal_complete`
+	signalLine := `[StructuredOutput] changed: task done`
 
 	lines1 := f.FormatOutput(signalLine)
 	if len(lines1) != 1 {

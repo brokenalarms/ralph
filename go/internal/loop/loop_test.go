@@ -58,7 +58,6 @@ func newTestVerifier(t *testing.T, cfg Config, logger *logging.Logger, stubs ...
 		Timeouts:              cfg.Timeouts,
 		TestTimeout:           cfg.TestTimeout,
 		CompileCheckTimeout:   cfg.CompileCheckTimeout,
-		Signals:               claude.DefaultSignalPaths(cfg.Dirs.RalphDir),
 	}, logger, rf, q)
 }
 

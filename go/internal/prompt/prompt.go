@@ -12,27 +12,22 @@ type TaskBackend string
 
 const (
 	BackendBD TaskBackend = "bd"
-
 )
 
 // Vars holds all substitution values for prompt template assembly.
 // Field names are neutral — the prompt module doesn't care whether the
 // task list comes from beads, files, or any other backend.
 type Vars struct {
-	PromptsDir       string
-	ProjectDir       string
-	WorkDir          string
-	RalphDir         string
-	PlanFile         string
-	SignalToken        string
-	CurrentTaskToken   string
-	AllCompleteToken   string
-	NoCodeNeededToken  string
-	TaskPrompt       string
-	AttemptHistory   string
-	TestStatus       string
-	TasksContext     string
-	TaskBackend      TaskBackend
+	PromptsDir     string
+	ProjectDir     string
+	WorkDir        string
+	RalphDir       string
+	PlanFile       string
+	TaskPrompt     string
+	AttemptHistory string
+	TestStatus     string
+	TasksContext   string
+	TaskBackend    TaskBackend
 }
 
 // BuildPrompt assembles the execution prompt from template files and
@@ -81,10 +76,6 @@ func BuildPrompt(v Vars) (string, error) {
 		"{{WORK_DIR}}", v.WorkDir,
 		"{{RALPH_DIR}}", v.RalphDir,
 		"{{PLAN_FILE}}", v.PlanFile,
-		"{{SIGNAL_TOKEN}}", v.SignalToken,
-		"{{CURRENT_TASK_TOKEN}}", v.CurrentTaskToken,
-		"{{ALL_COMPLETE_TOKEN}}", v.AllCompleteToken,
-		"{{NO_CODE_NEEDED_TOKEN}}", v.NoCodeNeededToken,
 		"{{TASK_PROMPT}}", v.TaskPrompt,
 		"{{ATTEMPT_HISTORY}}", attemptSection,
 		"{{TEST_STATUS}}", v.TestStatus,

@@ -885,7 +885,7 @@ from another package that has methods. Specifically banned types include
 `git.Ops`, `*git.Repo`, `*state.Store`, `*attempts.Tracker`,
 `*ratelimit.Limiter`, `*analyzer.Analyzer`, `tasks.Backend`, `*agent.Agent`,
 `*Verifier`, `claudeRunner`. Whitelisted: primitives, data structs from this
-package, `context.Context`, `claude.SignalPaths` and similar pure data types.
+package, `context.Context`, `claude.Timeouts` and similar pure data types.
 
 ### `TestNoModulesInFunctionParams`
 Walks every `FuncDecl` in `go/internal/`. Fails when a parameter type is a

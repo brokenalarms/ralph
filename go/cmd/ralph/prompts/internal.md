@@ -23,19 +23,19 @@ digraph iteration {
   verify       [label="Run tests, read output\n(evidence, not confidence)"]
   commit       [label="Commit changes"]
   reflect      [label="Write reflection"]
-  signal       [label="Write SIGNAL_COMPLETE"]
+  finish       [label="Return structured result"]
   no_code      [label="Write NO_CODE_NEEDED"]
 
   read_agents -> diagnose -> code_needed
   code_needed -> tdd_fail     [label="yes"]
   code_needed -> investigate  [label="no"]
-  tdd_fail -> implement -> tdd_pass -> verify -> commit -> reflect -> signal
+  tdd_fail -> implement -> tdd_pass -> verify -> commit -> reflect -> finish
   investigate -> reflect -> no_code
 }
 ```
 
 ## Output style
-Be concise. State the issue, apply the fix, write tests, signal completion. Do not narrate your thought process, explain what you are about to do, or reason aloud. Every line you emit appears in the stream log — make each one count.
+Be concise. State the issue, apply the fix, write tests, finish. Do not narrate your thought process, explain what you are about to do, or reason aloud. Every line you emit appears in the stream log — make each one count.
 
 ## Current iteration context
 - Project: {{WORK_DIR}}
@@ -43,7 +43,7 @@ Be concise. State the issue, apply the fix, write tests, signal completion. Do n
 
 ## Assumptions
 - Previous iterations left the codebase in a working state with all tests passing. Do not run the full test suite at the start of your task to verify this — trust it and get straight to work.
-- Run only scoped, relevant tests as you develop. The orchestrator runs the full test suite as the verification gate after you signal completion.
+- Run only scoped, relevant tests as you develop. The orchestrator runs the full test suite as the verification gate after you finish.
 {{TEST_STATUS}}
 
 ## Rebased changes are the new baseline

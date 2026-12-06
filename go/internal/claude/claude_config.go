@@ -9,29 +9,10 @@ import (
 	"time"
 )
 
-// SignalPaths holds the file paths used for inter-process signaling between
-// the ralph loop and the Claude process.
-type SignalPaths struct {
-	Complete     string // written when current task finishes
-	CurrentTask  string // written when Claude picks up a task
-	AllComplete  string // written when all tasks are done
-	NoCodeNeeded string // written when investigation confirms no code changes are needed
-}
-
-// DefaultSignalPaths returns signal file paths under the given ralph dir.
-func DefaultSignalPaths(ralphDir string) SignalPaths {
-	return SignalPaths{
-		Complete:     filepath.Join(ralphDir, ".signal_complete"),
-		CurrentTask:  filepath.Join(ralphDir, ".signal_current_task"),
-		AllComplete:  filepath.Join(ralphDir, ".signal_all_complete"),
-		NoCodeNeeded: filepath.Join(ralphDir, ".signal_no_code_needed"),
-	}
-}
-
 // Timeouts is the single source of truth for the timing policy applied to an
 // agent run. The same struct governs the main implementation agent and the
 // verifier's fix agent — there is no per-role divergence; callers pass one
-// shared value to both. Role-specific differences (whether a completion signal
+// shared value to both. Role-specific differences (whether a completion
 // is verified, where output is logged) live on RunConfig, not here.
 type Timeouts struct {
 	// Idle kills the session if the raw log file hasn't been modified for this
@@ -60,18 +41,17 @@ type RunConfig struct {
 	Prompt       string
 	RawLog       string // path to raw JSON log file
 	LogFile      string // path to human-readable log file
-	Signals      SignalPaths
 	PollInterval time.Duration
 
 	// Timeouts is the shared idle/progress/wall-clock/heartbeat policy.
 	Timeouts Timeouts
 
-	// OnSignal is called when the agent writes a completion signal.
-	// If it returns true, the signal is accepted (agent killed, result returned).
-	// If false, the signal is rejected (signal file cleared, agent continues).
-	// Used by the orchestrator to verify tests before accepting completion.
-	// If nil, signals are always accepted (legacy behavior).
-	OnSignal func(summary string) bool
+	// OnComplete is called after the agent exits with an OutcomeChanged
+	// completion. Returning false rejects the completion: the Result reports
+	// Completed=false with VerificationFailed=true. If nil, every completion
+	// is accepted. OutcomeNoCodeNeeded completions bypass it; the caller
+	// verifies those itself.
+	OnComplete func(summary string) bool
 
 	// FeedbackFile is the path where the orchestrator writes feedback for
 	// the agent to read. Used to send test failure output back to the agent.
@@ -81,9 +61,13 @@ type RunConfig struct {
 	// low-value tools (Read, Bash, etc.) are hidden.
 	Verbose bool
 
-	// Model is the Claude model to use (e.g. "claude-sonnet-4-5-20241022").
+	// Model is the Claude model to use (e.g. "sonnet" or a full model ID).
 	// If empty, the CLI default is used.
 	Model string
+
+	// ResumeSessionID, when set, continues that Claude session (--resume)
+	// with Prompt as the next user message instead of starting fresh.
+	ResumeSessionID string
 
 	// TaskID is the bead/task identifier (e.g. "ralph-xyz") used in
 	// completion and status log messages.
@@ -92,25 +76,19 @@ type RunConfig struct {
 
 // Result describes the outcome of a Claude run.
 type Result struct {
-	SignalDetected     bool      // true if a completion signal was found
-	AllComplete        bool      // true if the all-complete signal was found
-	NoCodeNeeded       bool      // true if agent confirmed no code changes required (already fixed / not a bug)
-	Compacted          bool      // true if the agent was killed because it triggered context compaction, or exceeded the 200K context limit ("Prompt is too long") with auto-compaction disabled
+	Completed          bool      // true if the agent ended its turn with a valid structured completion
+	NoCodeNeeded       bool      // true if the agent's outcome was no_code_needed (already fixed / not a bug)
+	Compacted          bool      // true if the agent was killed because it triggered context compaction, or exceeded the model's context window ("Prompt is too long") with auto-compaction disabled
 	IdleTimeout        bool      // true if the session was killed due to idle timeout
 	WallClockTimeout   bool      // true if the session was killed due to wall-clock max-run-duration
 	FeedbackKill       bool      // true if killed because user feedback arrived
 	RateLimited        bool      // true if Claude reported hitting its usage limit
 	ResetAt            time.Time // when the rate limit resets (valid when RateLimited is true)
-	OnSignalUsed       bool      // true if OnSignal callback was used for verification
-	VerificationFailed bool      // true if signal was detected but OnSignal rejected it
-	VerificationReason string    // reason OnSignal rejected the signal
-	TaskDesc           string    // task description from the current-task signal
-	Summary            string    // completion summary from signal file
+	OnCompleteUsed     bool      // true if OnComplete ran for this completion
+	VerificationFailed bool      // true if the agent completed but OnComplete rejected it
+	Summary            string    // completion summary from the agent's structured output
+	SessionID          string    // Claude session ID, for resuming the session
 }
-
-// OnTaskDetected is called when a current-task signal file appears.
-// The callback receives the task description read from the signal file.
-type OnTaskDetected func(taskDesc string)
 
 // IterationAllowedTools lists the Claude Code tools pre-approved for
 // iteration mode. This replaces --dangerously-skip-permissions with
@@ -226,10 +204,10 @@ type CmdFactory func(cfg RunConfig, rawLog *os.File) *exec.Cmd
 // prepends the project's .venv/bin to PATH when that directory exists in workDir.
 //
 // DISABLE_AUTO_COMPACT=1 disables Claude Code's auto-compaction so the agent
-// uses the full context window instead of being silently summarized around
-// 166K (83% of 200K) — a lossy compaction that ralph previously misread as a
-// context leak. With auto-compaction off, a genuinely oversized task fails
-// cleanly with "Prompt is too long" at the 200K hard limit instead.
+// uses the full context window instead of being silently summarized — a lossy
+// compaction that ralph previously misread as a context leak. With
+// auto-compaction off, a genuinely oversized task fails cleanly with
+// "Prompt is too long" at the model's context window instead.
 func buildAgentEnv(workDir string) []string {
 	env := append(os.Environ(), "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1", "DISABLE_AUTO_COMPACT=1")
 	venvBin := filepath.Join(workDir, ".venv", "bin")

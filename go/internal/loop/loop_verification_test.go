@@ -52,7 +52,7 @@ func TestLoop_VerificationFailureBlocksClose(t *testing.T) {
 	}
 
 	runner := &stubRunner{
-		result: claude.Result{SignalDetected: true, Summary: "fixed it"},
+		result: claude.Result{Completed: true, Summary: "fixed it"},
 	}
 
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})
@@ -133,7 +133,7 @@ func TestLoop_VerificationPassAllowsClose(t *testing.T) {
 			backend.Remaining = 0
 			backend.Unlock()
 		},
-		result: claude.Result{SignalDetected: true, Summary: "done"},
+		result: claude.Result{Completed: true, Summary: "done"},
 	}
 
 	gm := git.NewStub(git.StubRepoConfig{
@@ -209,7 +209,7 @@ func TestLoop_NoVerificationByDefault(t *testing.T) {
 			backend.Remaining = 0
 			backend.Unlock()
 		},
-		result: claude.Result{SignalDetected: true},
+		result: claude.Result{Completed: true},
 	}
 
 	gm := git.NewStub(git.StubRepoConfig{
@@ -307,7 +307,7 @@ func TestLoop_CIFailureLeavesTaskOpen(t *testing.T) {
 	})
 
 	l.runner = &stubRunner{
-		result: claude.Result{SignalDetected: true},
+		result: claude.Result{Completed: true},
 	}
 
 	_ = l.Run(context.Background())
@@ -368,7 +368,7 @@ func TestLoop_MergeSuccessClosesTask(t *testing.T) {
 	})
 
 	l.runner = &stubRunner{
-		result: claude.Result{SignalDetected: true},
+		result: claude.Result{Completed: true},
 	}
 
 	_ = l.Run(context.Background())
@@ -430,7 +430,7 @@ func TestLoop_MergeEventualSuccessClosesTask(t *testing.T) {
 	})
 
 	l.runner = &stubRunner{
-		result: claude.Result{SignalDetected: true},
+		result: claude.Result{Completed: true},
 	}
 
 	_ = l.Run(context.Background())
@@ -492,14 +492,14 @@ func TestLoop_CIFailureExhaustsRetries(t *testing.T) {
 		Logger:      logger,
 		Verifier: newTestVerifier(t, cfg, logger, verifierTestStubs{
 			newRunner: func() verifier.Runner {
-				return &stubRunner{result: claude.Result{SignalDetected: true}}
+				return &stubRunner{result: claude.Result{Completed: true}}
 			},
 		}),
 		Connectivity: onlineStubConnectivity(),
 	})
 
 	l.runner = &stubRunner{
-		result: claude.Result{SignalDetected: true},
+		result: claude.Result{Completed: true},
 	}
 
 	_ = l.Run(context.Background())
@@ -557,7 +557,7 @@ func TestLoop_UnclassifiedMergeOutcomeLeavesTaskOpen(t *testing.T) {
 	})
 
 	l.runner = &stubRunner{
-		result: claude.Result{SignalDetected: true},
+		result: claude.Result{Completed: true},
 	}
 
 	_ = l.Run(context.Background())
@@ -622,7 +622,7 @@ func TestLoop_UnclassifiedMergeOutcomeNeitherClosesNorSkips(t *testing.T) {
 	})
 
 	l.runner = &stubRunner{
-		result: claude.Result{SignalDetected: true},
+		result: claude.Result{Completed: true},
 	}
 
 	_ = l.Run(context.Background())
@@ -663,7 +663,7 @@ func TestLoop_BaselineTestResultsPersistedInState(t *testing.T) {
 			backend.Remaining = 0
 			backend.Completed = 1
 		},
-		result: claude.Result{SignalDetected: true, Summary: "done"},
+		result: claude.Result{Completed: true, Summary: "done"},
 	}
 
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})
@@ -712,11 +712,11 @@ func (s *signalCallingRunner) Run(cfg claude.RunConfig) (claude.Result, error) {
 	if s.onRun != nil {
 		s.onRun()
 	}
-	if cfg.OnSignal != nil {
-		cfg.OnSignal("")
+	if cfg.OnComplete != nil {
+		cfg.OnComplete("")
 		return claude.Result{
-			SignalDetected: true,
-			OnSignalUsed:   true,
+			Completed:      true,
+			OnCompleteUsed: true,
 			Summary:        s.result.Summary,
 		}, nil
 	}
@@ -821,7 +821,7 @@ func TestLoop_LLMVerificationLogColors(t *testing.T) {
 						return reply, nil
 					}},
 					newRunner: func() verifier.Runner {
-						return &stubRunner{result: claude.Result{SignalDetected: true, Summary: "fixed"}}
+						return &stubRunner{result: claude.Result{Completed: true, Summary: "fixed"}}
 					},
 				}),
 				Connectivity: onlineStubConnectivity(),

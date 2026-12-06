@@ -9,18 +9,17 @@ import (
 )
 
 // TestClaudeGo_SplitByResponsibility verifies claude.go was split into
-// claude_poll.go (poll/watchdog/rate-limit engine), claude_signals.go
-// (signal-file helpers), claude_process.go (process lifecycle), and
+// claude_poll.go (poll/watchdog/rate-limit engine), claude_completion.go
+// (structured-completion reading), claude_process.go (process lifecycle), and
 // claude_config.go (static config) — matching the grouping described in
 // ralph-xfxi. Prevents regression back into one monolithic claude.go.
 func TestClaudeGo_SplitByResponsibility(t *testing.T) {
 	wantFile := map[string]string{
 		// process lifecycle
-		"Run":                 "claude_process.go",
-		"gracefulKill":        "claude_process.go",
-		"stopProcessGroup":    "claude_process.go",
-		"processAlive":        "claude_process.go",
-		"waitForOutputSettle": "claude_process.go",
+		"Run":              "claude_process.go",
+		"gracefulKill":     "claude_process.go",
+		"stopProcessGroup": "claude_process.go",
+		"processAlive":     "claude_process.go",
 
 		// poll/watchdog/rate-limit engine
 		"poll":                   "claude_poll.go",
@@ -28,12 +27,10 @@ func TestClaudeGo_SplitByResponsibility(t *testing.T) {
 		"isContentActivity":      "claude_poll.go",
 		"parseSystemStatusEvent": "claude_poll.go",
 
-		// signal-file helpers
-		"clearSignals":      "claude_signals.go",
-		"hasSignal":         "claude_signals.go",
-		"readFirstLine":     "claude_signals.go",
-		"stripJSONFragment": "claude_signals.go",
-		"readSignalSummary": "claude_signals.go",
+		// structured completion
+		"parseCompletion":  "claude_completion.go",
+		"readCompletion":   "claude_completion.go",
+		"CompletionSchema": "claude_completion.go",
 
 		// static config
 		"IterationAllowedTools":    "claude_config.go",

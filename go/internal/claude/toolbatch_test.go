@@ -233,7 +233,7 @@ func TestToolBatcher_NonVerboseShowsSignals(t *testing.T) {
 	b := NewToolBatcher(5*time.Second, "")
 	b.SetVerbose(false)
 
-	out := b.ProcessLine(`[Bash] echo "Working on feature" > /path/.ralph/.signal_current_task`)
+	out := b.ProcessLine(`[StructuredOutput] changed: Working on feature`)
 	if len(out) == 0 {
 		t.Fatal("signal lines should always show in non-verbose mode")
 	}

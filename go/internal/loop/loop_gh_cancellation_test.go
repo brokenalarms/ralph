@@ -61,7 +61,7 @@ func TestCompleteTask_AddsNoIterationDeadline(t *testing.T) {
 	l.runner = &stubRunner{}
 
 	l.completeTask(context.Background(), completeTaskParams{
-		result:     claude.Result{SignalDetected: true},
+		result:     claude.Result{Completed: true},
 		headBefore: "",
 		workDir:    dir,
 		rawLogPath: filepath.Join(ralphDir, "raw.log"),

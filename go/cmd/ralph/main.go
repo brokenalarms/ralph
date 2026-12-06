@@ -262,7 +262,6 @@ func runMain(cfg config.Config, dirs workctx.WorkContext, scriptPath string, arg
 		Timeouts:              agentTimeouts,
 		TestTimeout:           cfg.TestTimeout,
 		CompileCheckTimeout:   cfg.CompileCheckTimeout,
-		Signals:               claude.DefaultSignalPaths(ralphDir),
 	}, log, nil, nil)
 
 	// Seed the verifier's in-memory green-tree cache from the prior session's

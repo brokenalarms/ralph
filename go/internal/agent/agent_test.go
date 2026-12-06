@@ -13,7 +13,7 @@ import (
 
 type testLogger struct{}
 
-func (l *testLogger) Emit(_ logging.Opts, _ string, _ ...any)      {}
+func (l *testLogger) Emit(_ logging.Opts, _ string, _ ...any)       {}
 func (l *testLogger) AgentLog(_ logging.Domain, _ string, _ ...any) {}
 
 // New should create a runner with no CmdFactory — the inner claude.Runner

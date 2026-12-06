@@ -241,8 +241,6 @@ Ralph stores all runtime state in `.ralph/` inside the project directory. Add it
   state.json          # iteration count, status, current task, skipped tasks
   reflections/        # post-task reflections from the agent
   worktrees/          # git worktree directories
-  .signal_complete    # agent completion signal
-  .signal_current_task # current task signal
   feedback            # queued user feedback
   stop                # create to halt gracefully
 ```

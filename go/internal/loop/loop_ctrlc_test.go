@@ -121,7 +121,7 @@ func TestHandleRunResult_RateLimitedContextCancelledReturnsBreak(t *testing.T) {
 }
 
 // Proves that when an agent iteration ends without emitting a completion signal
-// (SignalDetected==false, action==actionProceed), the bead's claim is released
+// (Completed==false, action==actionProceed), the bead's claim is released
 // via setPhaseInterrupted: status returns to open and phase is set to interrupted,
 // so the bead is never left stranded in_progress with unpushed commits.
 func TestLoop_NoSignal_ReleasesClaimViaSetPhaseInterrupted(t *testing.T) {
@@ -145,7 +145,7 @@ func TestLoop_NoSignal_ReleasesClaimViaSetPhaseInterrupted(t *testing.T) {
 
 	// Agent runs but emits no completion signal (clean end_turn with no signal file).
 	runner := &stubRunner{
-		result: claude.Result{SignalDetected: false},
+		result: claude.Result{Completed: false},
 	}
 
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})

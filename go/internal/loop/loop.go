@@ -83,7 +83,7 @@ type WaitHook interface {
 }
 
 // VerifyHook is the legacy fallback verification path used when the
-// runner did not run verification via OnSignal. Production uses
+// runner did not run verification via OnComplete. Production uses
 // runSimpleVerifyCompletion when nil. Tests can stub this to bypass
 // the test/LLM verification entirely.
 type VerifyHook interface {
@@ -279,7 +279,6 @@ type Loop struct {
 	currentTaskID           string         // tracks which task's attempts are in taskAttempts
 	consecutiveNoAgentIters int            // incremented when an iteration ends without invoking the agent; reset on agent invocation
 	logger                  *logging.Logger
-	signals                 claude.SignalPaths
 	connectivity            Connectivity
 	iterationHook           IterationHook
 	postTaskHook            PostTaskHook
@@ -309,8 +308,6 @@ func New(cfg Config, mods Modules) *Loop {
 	gm := mods.Git
 	logger := mods.Logger
 	taskBackend := mods.TaskBackend
-
-	signals := claude.DefaultSignalPaths(cfg.Dirs.RalphDir)
 
 	limiter := ratelimit.New(cfg.Dirs.RalphDir, cfg.CallsPerHour)
 
@@ -347,7 +344,6 @@ func New(cfg Config, mods Modules) *Loop {
 		verifier:      mods.Verifier,
 		analyzer:      analyzer.New(),
 		logger:        logger,
-		signals:       signals,
 		iterationHook: mods.IterationHook,
 		postTaskHook:  mods.PostTaskHook,
 		waitHook:      mods.WaitHook,
@@ -579,13 +575,11 @@ func (l *Loop) runAgent(ctx context.Context, task taskContext, runIteration int)
 		LogFile:      logging.ActiveLogPath(l.cfg.Dirs.RalphDir, "loop"),
 		Verbose:      l.cfg.Verbose,
 		Model:        agentModel,
-		Signals:      l.signals,
 		PollInterval: 2 * time.Second,
 		Timeouts:     l.cfg.Timeouts,
-		OnSignal: func(summary string) bool {
-			// Stop the main runner before spawning fix-agent subprocesses
-			// inside runVerifyPipeline. The main agent session is wrapping
-			// up anyway (it just signaled completion).
+		OnComplete: func(summary string) bool {
+			// Stop the main runner's streaming before spawning fix-agent
+			// subprocesses inside runVerifyPipeline.
 			l.runner.StopStreaming()
 			// Capture HEAD before any subsequent git operations so the
 			// verify pipeline can assert this commit is still reachable.
@@ -618,7 +612,7 @@ func (l *Loop) runAgent(ctx context.Context, task taskContext, runIteration int)
 	iterState := analyzeIteration(analyzeIterationParams{
 		hasDiff:      l.git.HasDiff(),
 		changedFiles: l.git.ChangedFiles(prep.headBefore, headAfter),
-		signals:      l.signals,
+		completed:    result.Completed,
 	}, prep.rawLogPath, prep.logStart, prep.headBefore, headAfter, task.id)
 	analysisResult := l.analyzer.Analyze(iterState)
 
@@ -810,7 +804,7 @@ iterLoop:
 			if skipSignalCheck {
 				// completeTask already ran for actionCompactionShip — skip the
 				// signal-detection gate to avoid reopening the just-closed task.
-			} else if agentRun.result.SignalDetected {
+			} else if agentRun.result.Completed {
 				out = l.completeTask(ctx, completeTaskParams{
 					result:     agentRun.result,
 					headBefore: agentRun.prep.headBefore,
@@ -824,9 +818,9 @@ iterLoop:
 				})
 				haveOut = true
 			} else {
-				// No completion signal detected after a clean agent run: the
-				// iteration ended without shipping (generic Claude failure or
-				// end_turn with no signal file). ClaimTask already set
+				// No accepted completion after a clean agent run: the
+				// iteration ended without shipping (generic Claude failure,
+				// no structured result, or verification rejected it). ClaimTask already set
 				// status=in_progress at iteration start — release it so the
 				// bead returns to bd ready and any local commits remain resumable.
 				l.setPhaseInterrupted(task.id)

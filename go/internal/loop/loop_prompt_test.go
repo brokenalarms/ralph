@@ -212,7 +212,7 @@ func TestLoop_TestStatusIncludedInPrompt(t *testing.T) {
 			backend.Remaining = 0
 			backend.Completed = 1
 		},
-		result: claude.Result{SignalDetected: true, Summary: "done"},
+		result: claude.Result{Completed: true, Summary: "done"},
 	}
 
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})

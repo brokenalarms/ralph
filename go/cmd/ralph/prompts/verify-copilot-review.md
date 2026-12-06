@@ -17,8 +17,8 @@ comments.
 2. **Address the comment.** Apply the suggested change, fix the bug, add the nil check, or make the correction described. Do not skip any comment.
 3. **Verify your changes compile and tests pass.** Run the relevant test suite (e.g. `go test ./...`) to confirm nothing is broken.
 4. `git add` all changed files and `git commit` your fixes. Run `git status` to confirm a clean worktree.
-5. Signal completion: `echo "<one-line summary of what you fixed>" > {{SIGNAL_COMPLETE}}`
+5. Finish by returning the structured result, with a one-line summary of what you fixed.
 
-CRITICAL: Step 4 must complete BEFORE step 5. The orchestrator checks HEAD after you signal — if you didn't commit, your work is lost. The signal MUST be your very last action.
+Commit before finishing — the orchestrator checks HEAD after your session ends, so uncommitted work is lost.
 
 Do NOT add new features. Only address the review comments.

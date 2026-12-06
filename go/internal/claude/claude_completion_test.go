@@ -1,0 +1,164 @@
+package claude
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// parseCompletion is the only reader of the agent's structured result, so it
+// decides whether an iteration counts as finished. These cases prove that only
+// a successful, schema-valid result event is a completion — anything else
+// (no result, an error result, a missing or unknown outcome) must not reach
+// verification or ship.
+func TestParseCompletion(t *testing.T) {
+	tests := []struct {
+		name    string
+		log     string
+		ok      bool
+		outcome Outcome
+		summary string
+	}{
+		{
+			name:    "changed outcome",
+			log:     `{"type":"assistant"}` + "\n" + resultEventLine(OutcomeChanged, " fixed it ", "s1"),
+			ok:      true,
+			outcome: OutcomeChanged,
+			summary: "fixed it",
+		},
+		{
+			name:    "no code needed outcome",
+			log:     resultEventLine(OutcomeNoCodeNeeded, "already fixed", "s1"),
+			ok:      true,
+			outcome: OutcomeNoCodeNeeded,
+			summary: "already fixed",
+		},
+		{
+			name: "no result event",
+			log:  `{"type":"assistant"}` + "\nplain text\n",
+		},
+		{
+			name: "error result",
+			log:  `{"type":"result","subtype":"error_max_turns","is_error":true,"session_id":"s1"}`,
+		},
+		{
+			name: "success without structured output",
+			log:  `{"type":"result","subtype":"success","is_error":false,"session_id":"s1","result":"done"}`,
+		},
+		{
+			name: "unknown outcome",
+			log:  `{"type":"result","subtype":"success","is_error":false,"session_id":"s1","structured_output":{"outcome":"maybe","summary":"x"}}`,
+		},
+		{
+			name:    "last result event wins",
+			log:     resultEventLine(OutcomeNoCodeNeeded, "first", "s1") + "\n" + resultEventLine(OutcomeChanged, "second", "s2"),
+			ok:      true,
+			outcome: OutcomeChanged,
+			summary: "second",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			c, ok := parseCompletion(tc.log)
+			if ok != tc.ok {
+				t.Fatalf("ok = %v, want %v", ok, tc.ok)
+			}
+			if !ok {
+				return
+			}
+			if c.Outcome != tc.outcome || c.Summary != tc.summary {
+				t.Errorf("got (%q, %q), want (%q, %q)", c.Outcome, c.Summary, tc.outcome, tc.summary)
+			}
+		})
+	}
+}
+
+// When verification rejects a completion, the run must not report
+// Completed — the loop would otherwise ship rejected work — and must flag
+// VerificationFailed while keeping the session ID so the session can be
+// resumed with the rejection.
+func TestRun_OnCompleteRejectionIsNotCompleted(t *testing.T) {
+	dir := t.TempDir()
+	rawLog := filepath.Join(dir, "raw.log")
+	runner := Runner{Logger: &testLogger{}}
+
+	called := false
+	cfg := RunConfig{
+		WorkDir:      dir,
+		RalphDir:     dir,
+		Prompt:       "test",
+		RawLog:       rawLog,
+		PollInterval: 50 * time.Millisecond,
+		OnComplete: func(summary string) bool {
+			called = true
+			if summary != "did the thing" {
+				t.Errorf("OnComplete summary = %q", summary)
+			}
+			return false
+		},
+	}
+
+	name, args := completingAgent("", OutcomeChanged, "did the thing")
+	result := runWithCommand(t, &runner, cfg, name, args...)
+
+	if !called {
+		t.Fatal("expected OnComplete to run for a changed outcome")
+	}
+	if result.Completed {
+		t.Error("expected Completed=false after verification rejected the completion")
+	}
+	if !result.VerificationFailed || !result.OnCompleteUsed {
+		t.Errorf("expected VerificationFailed and OnCompleteUsed, got %+v", result)
+	}
+	if result.SessionID != "sess-test" {
+		t.Errorf("SessionID = %q, want sess-test", result.SessionID)
+	}
+}
+
+// A run ralph killed (idle timeout here) never counts as a completion, even
+// if a result event happens to be in the log — the agent did not finish its
+// turn on its own terms.
+func TestRun_KilledRunIgnoresResultEvent(t *testing.T) {
+	dir := t.TempDir()
+	rawLog := filepath.Join(dir, "raw.log")
+	runner := Runner{Logger: &testLogger{}}
+
+	cfg := RunConfig{
+		WorkDir:      dir,
+		RalphDir:     dir,
+		Prompt:       "test",
+		RawLog:       rawLog,
+		PollInterval: 50 * time.Millisecond,
+		Timeouts:     Timeouts{Idle: 200 * time.Millisecond},
+	}
+
+	appendResultEvent(rawLog, OutcomeChanged, "stale")
+	result := runWithCommand(t, &runner, cfg, "sleep", "5")
+
+	if !result.IdleTimeout {
+		t.Fatalf("expected the idle timeout to fire, got %+v", result)
+	}
+	if result.Completed {
+		t.Error("a killed run must not report Completed")
+	}
+}
+
+// The stream log shows the agent's completion as a [signal] line so the
+// operator sees the outcome and summary, replacing the old echo-to-file line.
+func TestFormatOutput_StructuredOutputShownAsSignal(t *testing.T) {
+	text := formatToolUse(streamContent{
+		Type:  "tool_use",
+		Name:  structuredOutputTool,
+		Input: map[string]interface{}{"outcome": "changed", "summary": "fixed the parser\nmore detail"},
+	})
+	f := &StreamFormatter{hideVerboseOnly: true}
+	lines := f.FormatOutput(text)
+	if len(lines) != 1 {
+		t.Fatalf("expected one line, got %v", lines)
+	}
+	got := ansiRe.ReplaceAllString(lines[0], "")
+	if !strings.Contains(got, "[signal] changed: fixed the parser") {
+		t.Errorf("unexpected line %q", got)
+	}
+}

@@ -393,7 +393,7 @@ func TestFilterStreamJSON_SignalHighlight(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fmt.Fprintln(f, `{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"echo \"Working on feature X\" > /path/.ralph/.signal_current_task"}}]}}`)
+	fmt.Fprintln(f, `{"type":"assistant","message":{"content":[{"type":"tool_use","name":"StructuredOutput","input":{"outcome":"changed","summary":"Working on feature X"}}]}}`)
 	f.Close()
 
 	// Wait for the signal line to be emitted before stopping and asserting.
@@ -410,11 +410,11 @@ func TestFilterStreamJSON_SignalHighlight(t *testing.T) {
 	if !strings.Contains(content, "[signal]") {
 		t.Errorf("signal write should show [signal] prefix, got: %q", content)
 	}
-	if strings.Contains(content, "[Bash]") {
-		t.Errorf("signal write should not show [Bash], got: %q", content)
+	if strings.Contains(content, "[StructuredOutput]") {
+		t.Errorf("signal write should not show the raw tool name, got: %q", content)
 	}
-	if !strings.Contains(content, "current_task") {
-		t.Errorf("signal write should show signal name, got: %q", content)
+	if !strings.Contains(content, "changed") {
+		t.Errorf("signal write should show the outcome, got: %q", content)
 	}
 	if !strings.Contains(content, "Working on feature X") {
 		t.Errorf("signal write should show message content, got: %q", content)
@@ -612,7 +612,7 @@ func TestFilterStreamJSON_NonVerboseHidesLowValueTools(t *testing.T) {
 	// Prose.
 	fmt.Fprintln(f, `{"type":"content_block_delta","delta":{"text":"analyzing the results"}}`)
 	// Signal (starts as Bash but should be converted to [signal]).
-	fmt.Fprintln(f, `{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"echo \"done\" > /path/.ralph/.signal_complete"}}]}}`)
+	fmt.Fprintln(f, `{"type":"assistant","message":{"content":[{"type":"tool_use","name":"StructuredOutput","input":{"outcome":"changed","summary":"done"}}]}}`)
 	// Diagnosis.
 	fmt.Fprintln(f, `{"type":"content_block_delta","delta":{"text":"ISSUE: config is broken"}}`)
 	f.Close()

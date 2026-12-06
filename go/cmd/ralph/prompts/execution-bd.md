@@ -40,11 +40,11 @@ Include this in your reflection as well, before the learnings section.
 ## Test-driven development
 Write a test that proves the bead's requirement. Run it — it must FAIL. Then implement the fix. Run the test again — it must PASS. This is the minimum proof that your change does what the bead asks.
 
-Never skip a failing test. If any test fails — even one unrelated to your task — fix it before signaling completion. Do not disable tests, mark them as expected-failure, or defer them.
+Never skip a failing test. If any test fails — even one unrelated to your task — fix it before finishing. Do not disable tests, mark them as expected-failure, or defer them.
 
 ## Verification before completion — confidence is not evidence
 
-Before signaling completion, you MUST have concrete evidence that your change works:
+Before finishing, you MUST have concrete evidence that your change works:
 - **Run the relevant tests** and see them pass. "I wrote a test" is not evidence — "I ran it and it passed" is.
 - **Read back any files you changed** if unsure whether edits landed correctly. Do not trust memory of what you wrote.
 - **If you wrote a test, confirm it fails without your fix.** A test that passes with AND without the fix proves nothing.
@@ -69,6 +69,6 @@ You will be tempted to skip rules above. Here are the specific rationalizations 
 1. Verify your change works (run tests, read output, confirm evidence — see above).
 2. Commit your changes.
 3. Write your post-task reflection.
-4. Signal completion by writing to the signal file. This MUST be the very last thing you do — Ralph will kill your process immediately when it detects the signal.
+4. Finish by returning the structured result (see "Finishing the task").
 
 Do NOT run `git push` or `gh pr create` — the orchestrator handles pushing, PR creation, and merging.
