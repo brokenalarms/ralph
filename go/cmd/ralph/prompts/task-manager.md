@@ -398,6 +398,13 @@ update work the same way. This only overrides the iteration agent's model —
 fix agents and the verifier always use their own configured models regardless
 of a bead's `model` metadata.
 
+`effort` metadata is optional (`low`, `medium`, `high`, `xhigh`, or `max`):
+set it with `--metadata '{"model":"sonnet","effort":"high"}'` on create or
+`bd update <id> --set-metadata effort=high` afterward, and leave it unset for
+the CLI default. Raise it for a bead that needs deeper reasoning than its
+model's default gives, before reaching for a larger model. Like `model`, it
+applies only to the iteration agent.
+
 Do not claim the loop's fallback model defaults to opus — it doesn't. The
 built-in default for `working_model` is `sonnet` (see `flags.go`), and a
 project's `.ralph/config.toml` can override it per project. If you ever need

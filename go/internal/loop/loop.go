@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/brokenalarms/ralph/internal/agent"
@@ -537,6 +538,25 @@ func (l *Loop) resolveAgentModel(taskID string) (model, source string) {
 	return l.cfg.WorkingModel, l.workingModelSource()
 }
 
+// resolveAgentEffort returns the effort level the task's "effort" metadata
+// requests for the iteration agent, or empty strings to leave the CLI default
+// in place. Like the model override, it never applies to fix agents or the
+// verifier.
+func (l *Loop) resolveAgentEffort(taskID string) (effort, source string) {
+	if l.taskBackend == nil || taskID == "" {
+		return "", ""
+	}
+	override, err := l.taskBackend.GetMetadata(taskID, "effort")
+	if err != nil || override == "" {
+		return "", ""
+	}
+	if !slices.Contains(config.EffortLevels, override) {
+		l.logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Warn}, "Task %s has unrecognized effort metadata %q, using the CLI default", taskID, override)
+		return "", ""
+	}
+	return override, "set by bead effort metadata"
+}
+
 // workingModelSource returns cfg.WorkingModelSource, falling back to the
 // built-in-default label when unset (e.g. in tests that construct a Config
 // literal without populating it).
@@ -572,6 +592,10 @@ func (l *Loop) runAgent(ctx context.Context, task taskContext, runIteration int)
 	taskStart := time.Now()
 	agentModel, modelSource := l.resolveAgentModel(task.id)
 	l.logger.Emit(logging.Opts{Domain: logging.LLM, Model: agentModel}, "Agent model: %s (%s)", agentModel, modelSource)
+	agentEffort, effortSource := l.resolveAgentEffort(task.id)
+	if agentEffort != "" {
+		l.logger.Emit(logging.Opts{Domain: logging.LLM, Model: agentModel}, "Agent effort: %s (%s)", agentEffort, effortSource)
+	}
 	result, runErr := l.runner.Run(claude.RunConfig{
 		Ctx:          ctx,
 		WorkDir:      prep.workDir,
@@ -582,6 +606,7 @@ func (l *Loop) runAgent(ctx context.Context, task taskContext, runIteration int)
 		LogFile:      logging.ActiveLogPath(l.cfg.Dirs.RalphDir, "loop"),
 		Verbose:      l.cfg.Verbose,
 		Model:        agentModel,
+		Effort:       agentEffort,
 		PollInterval: 2 * time.Second,
 		Timeouts:     l.cfg.Timeouts,
 		OnComplete: func(summary string) bool {

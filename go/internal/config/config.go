@@ -28,6 +28,9 @@ const (
 // by ModelShortName.
 var ModelFamilies = []string{ModelOpus, ModelSonnet, ModelHaiku, ModelFable}
 
+// EffortLevels lists every level `claude --effort` accepts.
+var EffortLevels = []string{"low", "medium", "high", "xhigh", "max"}
+
 // ModelShortName extracts a friendly family name from a model ID string.
 // "claude-sonnet-4-5-20241022" → "sonnet", "claude-haiku-4-5-20251001" → "haiku".
 // Returns the full ID if no known family is found.
