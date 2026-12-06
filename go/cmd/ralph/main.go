@@ -174,7 +174,7 @@ func runMain(cfg config.Config, dirs workctx.WorkContext, scriptPath string, arg
 		CodeRabbitTimeout:           cfg.CodeRabbitReviewTimeout,
 		AdminMergeOnCIInfraFailure:  cfg.AdminMergeOnCIInfraFailure,
 		ConfigVerify:                cfg.Verify,
-		TestIdleTimeout:                 cfg.TestIdleTimeout,
+		TestIdleTimeout:             cfg.TestIdleTimeout,
 	})
 
 	// Leftover-PR check — must run before any branch setup (gm.Init below)
@@ -183,7 +183,7 @@ func runMain(cfg config.Config, dirs workctx.WorkContext, scriptPath string, arg
 	// behind, and so a lone leftover PR is merged before this run branches
 	// off anything. Runs exactly once per loop start; nothing later in the
 	// iteration loop calls this again.
-	adoptBranch, ok := checkLeftoverRalphPRs(ctx, gm, backend, cfg.ProjectDir, stdinIsTTY(), cfg.AdminMergeOnCIInfraFailure, os.Stdout, os.Stdin, log)
+	adoptBranch, ok := checkLeftoverRalphPRs(ctx, leftoverPRCheck{GM: gm, Backend: backend, ProjectDir: cfg.ProjectDir, Interactive: stdinIsTTY(), AdminMergeOnCIInfraFailure: cfg.AdminMergeOnCIInfraFailure, Out: os.Stdout, In: os.Stdin, Log: log})
 	if !ok {
 		return 0
 	}
@@ -262,7 +262,7 @@ func runMain(cfg config.Config, dirs workctx.WorkContext, scriptPath string, arg
 		PromptsDir:            dirs.PromptsDir,
 		RalphDir:              ralphDir,
 		Timeouts:              agentTimeouts,
-		TestIdleTimeout:           cfg.TestIdleTimeout,
+		TestIdleTimeout:       cfg.TestIdleTimeout,
 		CompileCheckTimeout:   cfg.CompileCheckTimeout,
 	}, log, nil, nil)
 
@@ -307,7 +307,7 @@ func runMain(cfg config.Config, dirs workctx.WorkContext, scriptPath string, arg
 		MaxFailedStarts:          cfg.MaxFailedStarts,
 		MaxCompactionParks:       cfg.MaxCompactionParks,
 		CascadeSkipLimit:         cfg.CascadeSkipLimit,
-		TestIdleTimeout:              cfg.TestIdleTimeout,
+		TestIdleTimeout:          cfg.TestIdleTimeout,
 		CompileCheckTimeout:      cfg.CompileCheckTimeout,
 		ConnectivityCheckTimeout: cfg.ConnectivityCheckTimeout,
 		InternetRestoreInterval:  cfg.InternetRestoreInterval,
