@@ -19,7 +19,7 @@ feature to maintain.
 | Date | 2026-12-05 |
 | CLI version verified against | claude 2.1.311 |
 | Models at the time | Fable 5.2, Opus 5.5, Sonnet, Haiku 5.5 (context window reported: 1,000,000 tokens) |
-| Design spec | `docs/specs/claude-native-lifecycle.md` (moves to `docs/specs/done/` when implemented) |
+| Design spec | `docs/specs/done/claude-native-lifecycle.md` |
 | Tracking | beads labelled `claude-integration` |
 
 ## CLI behaviors ralph relies on
