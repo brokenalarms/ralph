@@ -204,8 +204,12 @@ func (l *Loop) processRunOutcome(result claude.Result, elapsed time.Duration, ru
 		l.logger.Emit(logging.Opts{Domain: logging.LLM, Model: l.cfg.WorkingModel}, "Summary: %s", result.Summary)
 	}
 
-	l.logger.Emit(logging.Opts{}, "Run iteration %d complete (%dm%ds).",
-		runIteration, int(elapsed.Minutes()), int(elapsed.Seconds())%60)
+	iterationEnd := "complete"
+	if result.Interrupted {
+		iterationEnd = "interrupted"
+	}
+	l.logger.Emit(logging.Opts{}, "Run iteration %d %s (%dm%ds).",
+		runIteration, iterationEnd, int(elapsed.Minutes()), int(elapsed.Seconds())%60)
 
 	diffStat := l.git.DiffStatRange(prep.headBefore, headAfter)
 

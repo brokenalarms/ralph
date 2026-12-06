@@ -257,6 +257,49 @@ func TestProcessRunOutcome_NoTaskCountInIterationLog(t *testing.T) {
 	}
 }
 
+// An interrupted run (Ctrl-C during verification) must end its iteration line
+// as interrupted rather than complete, so the log does not claim the
+// iteration finished.
+func TestProcessRunOutcome_InterruptedRunLogsInterruptedIteration(t *testing.T) {
+	dir, st := setupTestDir(t)
+	ralphDir := filepath.Join(dir, ".ralph")
+
+	backend := &testutil.StubBackend{
+		Remaining: 5,
+		Completed: 42,
+		Total:     100,
+	}
+
+	var logBuf bytes.Buffer
+	logger := logging.NewWithWriter(&logBuf)
+	cfg := Config{
+		Dirs: workctx.WorkContext{
+			ProjectDir: dir,
+			WorkDir:    dir,
+			RalphDir:   ralphDir,
+		},
+		CallsPerHour: 80,
+	}
+	l := New(cfg, Modules{
+		State:        st,
+		Git:          git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir}),
+		TaskBackend:  backend,
+		Logger:       logger,
+		Verifier:     newTestVerifier(t, cfg, logger),
+		Connectivity: onlineStubConnectivity(),
+	})
+
+	l.processRunOutcome(claude.Result{Interrupted: true}, time.Minute, 3, iterationPrompt{}, "ralph-abc", "next-task", analyzer.Result{Action: analyzer.Continue}, "")
+
+	output := logBuf.String()
+	if !strings.Contains(output, "Run iteration 3 interrupted") {
+		t.Errorf("expected 'Run iteration 3 interrupted', got:\n%s", output)
+	}
+	if strings.Contains(output, "Run iteration 3 complete") {
+		t.Errorf("interrupted run logged as complete:\n%s", output)
+	}
+}
+
 // Verifies that the iteration banner printed before the second task reports
 // '1 done this run' once the first task has completed, so operators see live
 // per-run progress rather than a count frozen at zero until Run returns.

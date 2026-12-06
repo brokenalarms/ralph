@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -138,6 +139,45 @@ func TestRun_OnCompleteRejectionIsNotCompleted(t *testing.T) {
 	}
 	if result.SessionID != "sess-test" {
 		t.Errorf("SessionID = %q, want sess-test", result.SessionID)
+	}
+}
+
+// A Ctrl-C (Ctx cancelled) during verification cuts OnComplete short so it
+// returns false; that must surface as Interrupted, not as a verification
+// rejection, so the loop does not report the interruption as a failed review.
+func TestRun_CancelledCtxDuringOnCompleteIsInterruptedNotRejected(t *testing.T) {
+	dir := t.TempDir()
+	logger := &testLogger{}
+	runner := Runner{Logger: logger}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	cfg := RunConfig{
+		WorkDir:      dir,
+		RalphDir:     dir,
+		Prompt:       "test",
+		RawLog:       filepath.Join(dir, "raw.log"),
+		PollInterval: 50 * time.Millisecond,
+		Ctx:          ctx,
+		OnComplete: func(c Completion) bool {
+			cancel()
+			return false
+		},
+	}
+
+	name, args := completingAgent("", OutcomeChanged, "did the thing")
+	result := runWithCommand(t, &runner, cfg, name, args...)
+
+	if !result.Interrupted {
+		t.Errorf("expected Interrupted, got %+v", result)
+	}
+	if result.VerificationFailed || result.Completed {
+		t.Errorf("interrupted run must be neither VerificationFailed nor Completed, got %+v", result)
+	}
+	for _, line := range logger.logs {
+		if strings.Contains(line, "Verification rejected") {
+			t.Errorf("interruption logged as a rejection: %q", line)
+		}
 	}
 }
 

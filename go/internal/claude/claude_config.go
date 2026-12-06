@@ -108,6 +108,7 @@ type Result struct {
 	ResetAt            time.Time // when the rate limit resets (valid when RateLimited is true)
 	OnCompleteUsed     bool      // true if OnComplete ran for this completion
 	VerificationFailed bool      // true if the agent completed but OnComplete rejected it
+	Interrupted        bool      // true if the run's Ctx was cancelled while OnComplete verified the completion
 	Summary            string    // completion summary from the agent's structured output
 	SessionID          string    // Claude session ID, for resuming the session; set for killed runs too
 }

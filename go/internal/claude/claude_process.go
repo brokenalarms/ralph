@@ -170,7 +170,7 @@ func (r *Runner) Run(cfg RunConfig) (Result, error) {
 	// With auto-compaction disabled, an oversized task fails hard at the
 	// model's context window instead of being silently summarized. Route that
 	// failure through the same too-big handling as a real-time "compacting" event.
-	if !result.Completed && !result.VerificationFailed && !result.Compacted && !result.IdleTimeout && !result.RateLimited {
+	if !result.Completed && !result.VerificationFailed && !result.Interrupted && !result.Compacted && !result.IdleTimeout && !result.RateLimited {
 		if runLog, err := readLogFrom(cfg.RawLog, runLogStart); err == nil {
 			if containsPromptTooLong(runLog) {
 				result.Compacted = true
