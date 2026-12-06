@@ -155,7 +155,7 @@ func (c testCheck) evaluate(ctx context.Context) checkOutcome {
 		*c.outcome = verify.OutcomeOf(result)
 	}
 	if result.ScriptMissing {
-		c.l.logger.Emit(logging.Opts{Level: logging.Warn}, "No ralph:verify script — skipping test verification. Add a verify script for stronger guarantees.")
+		c.l.logger.Emit(logging.Opts{Level: logging.Warn}, "No verify command — skipping test verification. Add npm script \"ralph:verify\", Make target ralph-verify, or verify = in .ralph/config.toml for stronger guarantees.")
 		return checkOutcome{Passed: true}
 	}
 	if result.Passed {
@@ -488,7 +488,7 @@ func (l *Loop) runSimpleVerifyCompletion(ctx context.Context, headBefore string)
 
 	testResult, _ := l.verifier.RunTests(ctx, workDir)
 	if testResult.ScriptMissing {
-		l.logger.Emit(logging.Opts{Level: logging.Warn}, "No ralph:verify script — skipping test verification. Add a verify script for stronger guarantees.")
+		l.logger.Emit(logging.Opts{Level: logging.Warn}, "No verify command — skipping test verification. Add npm script \"ralph:verify\", Make target ralph-verify, or verify = in .ralph/config.toml for stronger guarantees.")
 		return true, ""
 	}
 	now := time.Now().Format(time.RFC3339)

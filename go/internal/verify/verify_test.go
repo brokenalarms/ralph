@@ -945,3 +945,57 @@ func TestCollapsePassingTests(t *testing.T) {
 		}
 	}
 }
+
+// Proves a Makefile written with the escaped-colon spelling of the entry-point
+// targets is detected and run as `make ralph:<name>`, while the hyphenated
+// spelling wins when both are defined.
+func TestDetectMakeTargetSpellings(t *testing.T) {
+	cases := []struct {
+		name     string
+		makefile string
+		want     string
+	}{
+		{"verify escaped", "ralph\\:verify:\n\ttrue\n", "ralph:verify"},
+		{"verify hyphen", "ralph-verify:\n\ttrue\n", "ralph-verify"},
+		{"verify both", "ralph\\:verify:\n\ttrue\nralph-verify:\n\ttrue\n", "ralph-verify"},
+	}
+	post := []struct {
+		name     string
+		makefile string
+		want     string
+	}{
+		{"post-task escaped", "ralph\\:post-task:\n\ttrue\n", "ralph:post-task"},
+		{"post-task hyphen", "ralph-post-task:\n\ttrue\n", "ralph-post-task"},
+		{"post-task both", "ralph\\:post-task:\n\ttrue\nralph-post-task:\n\ttrue\n", "ralph-post-task"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			os.WriteFile(filepath.Join(dir, "Makefile"), []byte(c.makefile), 0o644)
+			tc := DetectTestCommand("", dir)
+			if tc == nil || tc.Cmd != "make" || len(tc.Args) != 1 || tc.Args[0] != c.want {
+				t.Fatalf("want make %s, got %+v", c.want, tc)
+			}
+		})
+	}
+	for _, c := range post {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			os.WriteFile(filepath.Join(dir, "Makefile"), []byte(c.makefile), 0o644)
+			tc := DetectPostTask(dir)
+			if tc == nil || tc.Cmd != "make" || len(tc.Args) != 1 || tc.Args[0] != c.want {
+				t.Fatalf("want make %s, got %+v", c.want, tc)
+			}
+		})
+	}
+}
+
+// Proves the escaped target actually runs under make.
+func TestRunTests_EscapedColonTarget(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "Makefile"), []byte("ralph\\:verify:\n\ttrue\n"), 0o644)
+	r := RunTests(context.Background(), 30*time.Second, "", dir)
+	if !r.Passed || r.Command != "make ralph:verify" {
+		t.Fatalf("got %+v", r)
+	}
+}

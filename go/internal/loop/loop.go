@@ -705,7 +705,7 @@ func (l *Loop) runResumingInterruptedSession(cold claude.RunConfig) (claude.Resu
 // for unrecoverable failures.
 func (l *Loop) Run(ctx context.Context) error {
 	if verify.DetectTestCommand(l.cfg.Verify, l.cfg.Dirs.ProjectDir) == nil {
-		l.logger.Emit(logging.Opts{Level: logging.Warn}, "No ralph:verify script found in %s — add a \"ralph:verify\" script to package.json (or a make ralph-verify target) for test-based verification. Continuing with LLM verification only.", l.cfg.Dirs.ProjectDir)
+		l.logger.Emit(logging.Opts{Level: logging.Warn}, "No verify command found in %s — add npm script \"ralph:verify\" to package.json, a Make target ralph-verify to the Makefile, or verify = in .ralph/config.toml for test-based verification. Continuing with LLM verification only.", l.cfg.Dirs.ProjectDir)
 	}
 
 	if err := l.connectivity.CheckGitHub(ctx); err != nil {

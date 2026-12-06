@@ -169,7 +169,7 @@ Ralph assigns models per role, configured in `.ralph/config.toml` as bare tier a
 
 ### Verification pipeline
 
-Tests run via the project's `ralph:verify` script — a package.json script or Makefile target (or the `verify` key in config.toml). Each iteration starts with a baseline run of that suite plus a compile check, so the agent starts from a known-green tree.
+Tests run via the project's verify command — npm script `ralph:verify` in package.json, Make target `ralph-verify` in a Makefile (an escaped `ralph\:verify` target also works), or the `verify` key in config.toml. The post-task hook is likewise npm script `ralph:post-task` or Make target `ralph-post-task`. Each iteration starts with a baseline run of that suite plus a compile check, so the agent starts from a known-green tree.
 
 After the agent signals completion:
 
