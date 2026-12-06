@@ -69,7 +69,7 @@ func TestMergeUnknownFlag_ReturnsError(t *testing.T) {
 	r, w, _ := os.Pipe()
 	old := os.Stderr
 	os.Stderr = w
-	log := logging.New(os.Stderr)
+	log := logging.NewWithWriter(os.Stderr)
 
 	sub := config.Subcommand{Name: "merge", Dir: t.TempDir(), Args: []string{"321", "--admin-on-infra-failure"}}
 	rc := handleMerge(sub, log)

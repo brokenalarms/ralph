@@ -3,6 +3,7 @@ package verify
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,7 +27,7 @@ func TestRunPostTask_PassesProjectDir(t *testing.T) {
 		PostTask:    scriptPath,
 		WorktreeDir: worktree,
 		ProjectDir:  project,
-		Logger:      logging.New(nil),
+		Logger:      logging.NewWithWriter(io.Discard),
 	}, "ralph-test", 0, false)
 
 	data, err := os.ReadFile(envFile)
@@ -55,7 +56,7 @@ func TestRunPostTask_RunsInWorktreeDir(t *testing.T) {
 		PostTask:    scriptPath,
 		WorktreeDir: worktree,
 		ProjectDir:  project,
-		Logger:      logging.New(nil),
+		Logger:      logging.NewWithWriter(io.Discard),
 	}, "ralph-test", 0, true)
 
 	got := strings.TrimSpace(func() string {
@@ -90,7 +91,7 @@ func TestRunPostTask_ConfigTOMLOverridesPackageJSON(t *testing.T) {
 		PostTask:    cfgScript,
 		WorktreeDir: dir,
 		ProjectDir:  dir,
-		Logger:      logging.New(nil),
+		Logger:      logging.NewWithWriter(io.Discard),
 	}, "ralph-test", 0, false)
 
 	// Config script must have run.

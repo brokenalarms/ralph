@@ -3,6 +3,7 @@ package loop
 import (
 	"bytes"
 	"context"
+	"io"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -20,7 +21,7 @@ import (
 // tasks remaining, without requiring any params struct.
 func TestPollForTasks_PackageFunction(t *testing.T) {
 	dir, st := setupTestDir(t)
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	backend := &testutil.StubBackend{Remaining: 1}
 	_ = dir
 
@@ -43,7 +44,7 @@ func TestPollForTasks_PackageFunction(t *testing.T) {
 // and returns true.
 func TestWaitForTasks_PackageFunction(t *testing.T) {
 	_, st := setupTestDir(t)
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 
 	backend := &testutil.MutableBackend{
 		StubBackend: testutil.StubBackend{Remaining: 0},
@@ -82,7 +83,7 @@ func TestBeginIteration_PackageFunction(t *testing.T) {
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})
 	task := taskContext{id: "ralph-abc", title: "Fix auth"}
 
-	l := &Loop{state: st, git: gm, logger: logging.New(nil)}
+	l := &Loop{state: st, git: gm, logger: logging.NewWithWriter(io.Discard)}
 	l.beginIteration(task, 3)
 
 	storeState, _ := st.Load()
@@ -103,7 +104,7 @@ func TestWaitForRate_AllowsWhenUnderLimit(t *testing.T) {
 		Dirs:         workctx.WorkContext{RalphDir: ralphDir},
 		CallsPerHour: 80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         git.NewStub(git.StubRepoConfig{}),

@@ -3,6 +3,7 @@ package loop
 import (
 	"bytes"
 	"context"
+	"io"
 	"path/filepath"
 	"testing"
 	"time"
@@ -21,7 +22,7 @@ func TestRunAgent_CancelledContext_ReturnsImmediately(t *testing.T) {
 	ralphDir := filepath.Join(dir, ".ralph")
 
 	runnerCalled := false
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	cfg := Config{
 		Dirs: workctx.WorkContext{
 			ProjectDir: dir,
@@ -65,7 +66,7 @@ func TestRunAgent_PrepareAbortsAfterClaim_ReleasesClaim(t *testing.T) {
 	createPromptTemplates(t, promptsDir)
 
 	backend := &testutil.StubBackend{Remaining: 1, Total: 1, NextTask: "Fix something", NextID: "ralph-abrt"}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	cfg := Config{
 		Dirs: workctx.WorkContext{
 			ProjectDir: dir,
@@ -159,7 +160,7 @@ func TestLoop_NoSignal_ReleasesClaimViaSetPhaseInterrupted(t *testing.T) {
 		MaxIterations: 1,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:        st,
 		Git:          gm,

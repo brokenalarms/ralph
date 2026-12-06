@@ -3,6 +3,7 @@ package loop
 import (
 	"context"
 	"errors"
+	"io"
 	"path/filepath"
 	"testing"
 
@@ -35,7 +36,7 @@ func TestLiveConnectivity_CheckGitHub_DelegatesToGitOps(t *testing.T) {
 		MaxIterations: 1,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:    st,
 		Git:      gm,

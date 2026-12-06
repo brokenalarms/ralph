@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -103,7 +104,7 @@ esac
 `)
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 
-	code := handleTask(config.Subcommand{Name: "task", Dir: projectDir, Args: []string{"--resume", sessionID}}, logging.New(nil))
+	code := handleTask(config.Subcommand{Name: "task", Dir: projectDir, Args: []string{"--resume", sessionID}}, logging.NewWithWriter(io.Discard))
 	if code != 0 {
 		t.Fatalf("handleTask --resume exit code = %d, want 0", code)
 	}

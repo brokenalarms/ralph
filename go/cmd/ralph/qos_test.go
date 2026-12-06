@@ -56,7 +56,7 @@ func TestReexecUnderQoSClamp_ExecsTaskpolicyWithMarker(t *testing.T) {
 	rec := &execRecorder{}
 	rec.install(t)
 
-	reexecUnderQoSClamp(config.QoSClampUtility, []string{"loop", "--auto-merge"}, logging.New(io.Discard))
+	reexecUnderQoSClamp(config.QoSClampUtility, []string{"loop", "--auto-merge"}, logging.NewWithWriter(io.Discard))
 
 	if rec.calls != 1 {
 		t.Fatalf("execve calls = %d, want 1", rec.calls)
@@ -89,7 +89,7 @@ func TestReexecUnderQoSClamp_SkipsWhenAlreadyClamped(t *testing.T) {
 	rec := &execRecorder{}
 	rec.install(t)
 
-	reexecUnderQoSClamp(config.QoSClampUtility, []string{"loop"}, logging.New(io.Discard))
+	reexecUnderQoSClamp(config.QoSClampUtility, []string{"loop"}, logging.NewWithWriter(io.Discard))
 
 	if rec.calls != 0 {
 		t.Errorf("execve calls = %d, want 0", rec.calls)
@@ -102,7 +102,7 @@ func TestReexecUnderQoSClamp_NoneDisables(t *testing.T) {
 	rec := &execRecorder{}
 	rec.install(t)
 
-	reexecUnderQoSClamp(config.QoSClampNone, []string{"loop"}, logging.New(io.Discard))
+	reexecUnderQoSClamp(config.QoSClampNone, []string{"loop"}, logging.NewWithWriter(io.Discard))
 
 	if rec.calls != 0 {
 		t.Errorf("execve calls = %d, want 0", rec.calls)
@@ -143,7 +143,7 @@ func TestHandleLoop_ReexecsUnderQoSClampAfterValidate(t *testing.T) {
 	rec := &execRecorder{}
 	rec.install(t)
 	sub := config.Subcommand{Name: "loop", Dir: dir, Args: []string{"--base-branch", "main"}}
-	_ = handleLoop(sub, logging.New(io.Discard))
+	_ = handleLoop(sub, logging.NewWithWriter(io.Discard))
 
 	if rec.calls != 1 {
 		t.Fatalf("execve calls = %d, want 1", rec.calls)
@@ -163,7 +163,7 @@ func TestHandleLoop_NoReexecWhenValidateFails(t *testing.T) {
 	rec := &execRecorder{}
 	rec.install(t)
 	sub := config.Subcommand{Name: "loop", Dir: dir, Args: []string{"--base-branch", "main", "--evolve"}}
-	code := handleLoop(sub, logging.New(io.Discard))
+	code := handleLoop(sub, logging.NewWithWriter(io.Discard))
 
 	if code != 1 {
 		t.Errorf("exit code = %d, want 1 (--evolve requires --auto-merge)", code)

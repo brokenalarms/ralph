@@ -3,6 +3,7 @@ package loop
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -46,7 +47,7 @@ func newInterruptResumeLoop(t *testing.T, backend *testutil.MutableBackend, resu
 		MaxIterations: 1,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:        st,
 		Git:          git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir}),
@@ -254,7 +255,7 @@ func TestLoop_FeedbackInterruptResumesKilledSessionThenVerifies(t *testing.T) {
 		return cmd
 	}
 	var interrupted *exec.Cmd
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	runner := &claude.Runner{
 		Logger: logger,
 		CmdFactory: func(cfg claude.RunConfig, raw *os.File) *exec.Cmd {

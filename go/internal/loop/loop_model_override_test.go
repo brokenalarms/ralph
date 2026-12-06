@@ -3,6 +3,7 @@ package loop
 import (
 	"bytes"
 	"context"
+	"io"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -84,7 +85,7 @@ func TestResolveAgentModel_InvalidOverride_FallsBackReportsConfigTomlSource(t *t
 	l := &Loop{
 		cfg:         Config{WorkingModel: "opus", WorkingModelSource: "set by working_model in config.toml"},
 		taskBackend: backend,
-		logger:      logging.New(nil),
+		logger:      logging.NewWithWriter(io.Discard),
 	}
 
 	model, source := l.resolveAgentModel("ralph-abc")
@@ -105,7 +106,7 @@ func TestResolveAgentModel_NoMetadata_UsesWorkingModelUnchanged(t *testing.T) {
 	l := &Loop{
 		cfg:         Config{WorkingModel: "opus"},
 		taskBackend: backend,
-		logger:      logging.New(nil),
+		logger:      logging.NewWithWriter(io.Discard),
 	}
 
 	model, source := l.resolveAgentModel("ralph-abc")
@@ -125,7 +126,7 @@ func TestResolveAgentModel_NoMetadata_ReportsConfigTomlSource(t *testing.T) {
 	l := &Loop{
 		cfg:         Config{WorkingModel: "sonnet", WorkingModelSource: "set by working_model in config.toml"},
 		taskBackend: backend,
-		logger:      logging.New(nil),
+		logger:      logging.NewWithWriter(io.Discard),
 	}
 
 	model, source := l.resolveAgentModel("ralph-abc")
@@ -158,7 +159,7 @@ func TestRunAgent_ModelOverride_ReachesRunner(t *testing.T) {
 		CallsPerHour:  80,
 		WorkingModel:  "opus",
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,

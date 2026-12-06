@@ -2,6 +2,7 @@ package loop
 
 import (
 	"context"
+	"io"
 	"path/filepath"
 	"testing"
 
@@ -105,7 +106,7 @@ func TestLoop_BudgetExhaustedTaskRunsOnce(t *testing.T) {
 		RemoteURL:  "https://github.com/owner/repo.git",
 	})
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	cfg := Config{
 		Dirs: workctx.WorkContext{
 			ProjectDir: dir,

@@ -2,6 +2,7 @@ package loop
 
 import (
 	"context"
+	"io"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -38,14 +39,14 @@ func TestLoop_CompactionAfterVerifiedCommit_Ships(t *testing.T) {
 	}
 
 	gm := git.NewStub(git.StubRepoConfig{
-		ProjectDir:         dir,
-		WorkDir:            dir,
-		RemoteURL:          "https://github.com/owner/repo.git",
-		LogOnelineResult:   "abc1234 fix: implement the task",
-		Ship:               git.ShipResult{PRNumber: 77},
+		ProjectDir:       dir,
+		WorkDir:          dir,
+		RemoteURL:        "https://github.com/owner/repo.git",
+		LogOnelineResult: "abc1234 fix: implement the task",
+		Ship:             git.ShipResult{PRNumber: 77},
 	})
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	cfg := Config{
 		Dirs: workctx.WorkContext{
 			ProjectDir: dir,
@@ -131,7 +132,7 @@ func TestLoop_CompactionAfterCommitVerificationFails_Skips(t *testing.T) {
 		LogOnelineResult: "abc1234 fix: implement the task",
 	})
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	cfg := Config{
 		Dirs: workctx.WorkContext{
 			ProjectDir: dir,
@@ -215,7 +216,7 @@ func TestLoop_CompactingEventSkipsTask(t *testing.T) {
 		RemoteURL:  "https://github.com/owner/repo.git",
 	})
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	cfg := Config{
 		Dirs: workctx.WorkContext{
 			ProjectDir: dir,
@@ -308,7 +309,7 @@ func TestLoop_CompactingTask_ParksWithOpenDependents(t *testing.T) {
 		RemoteURL:  "https://github.com/owner/repo.git",
 	})
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	cfg := Config{
 		Dirs: workctx.WorkContext{
 			ProjectDir: dir,

@@ -3,6 +3,7 @@ package loop
 import (
 	"context"
 	"errors"
+	"io"
 	"testing"
 	"time"
 
@@ -54,7 +55,7 @@ func TestPollBackoff_ResetsOnSuccess(t *testing.T) {
 	_, st := setupTestDir(t)
 	l := &Loop{
 		state:                   st,
-		logger:                  logging.New(nil),
+		logger:                  logging.NewWithWriter(io.Discard),
 		taskBackend:             &testutil.StubBackend{Remaining: 1},
 		consecutivePollFailures: 4,
 		firstPollFailureAt:      time.Now().Add(-time.Minute),
@@ -86,7 +87,7 @@ func TestPollFailures_ShortOutageDoesNotHalt(t *testing.T) {
 	backend := &failingBackend{}
 	l := &Loop{
 		state:       st,
-		logger:      logging.New(nil),
+		logger:      logging.NewWithWriter(io.Discard),
 		taskBackend: backend,
 		cfg:         Config{PollFailureHaltAfter: time.Hour},
 	}
@@ -111,7 +112,7 @@ func TestPollFailures_HaltsAfterSustainedOutage(t *testing.T) {
 	backend := &failingBackend{}
 	l := &Loop{
 		state:       st,
-		logger:      logging.New(nil),
+		logger:      logging.NewWithWriter(io.Discard),
 		taskBackend: backend,
 		cfg:         Config{PollFailureHaltAfter: 30 * time.Minute},
 	}
@@ -141,7 +142,7 @@ func TestWaitForTasks_StopsOnSustainedFailure(t *testing.T) {
 	backend := &failingBackend{}
 	l := &Loop{
 		state:       st,
-		logger:      logging.New(nil),
+		logger:      logging.NewWithWriter(io.Discard),
 		taskBackend: backend,
 		cfg: Config{
 			// Zero delays keep the test fast; the schedule's shape is covered

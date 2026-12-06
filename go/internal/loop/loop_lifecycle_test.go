@@ -2,6 +2,7 @@ package loop
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"sync"
@@ -29,7 +30,7 @@ func TestLoop_AllTasksComplete(t *testing.T) {
 
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	cfg := Config{
 		Dirs: workctx.WorkContext{
 			ProjectDir: dir,
@@ -73,7 +74,7 @@ func TestLoop_NoTasksError(t *testing.T) {
 
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	cfg := Config{
 		Dirs: workctx.WorkContext{
 			ProjectDir: dir,
@@ -120,7 +121,7 @@ func TestLoop_StopFileDetection(t *testing.T) {
 
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	cfg := Config{
 		Dirs: workctx.WorkContext{
 			ProjectDir: dir,
@@ -169,7 +170,7 @@ func TestLoop_ContextCancellation(t *testing.T) {
 
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -223,7 +224,7 @@ func TestLoop_WaitResumeOnNewTasks(t *testing.T) {
 		},
 	}
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})
 
 	var (
@@ -310,7 +311,7 @@ func TestLoop_WaitExitOnCancel(t *testing.T) {
 		BackendLabel: "beads",
 	}
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})
 	cfg := Config{
 		Dirs: workctx.WorkContext{
@@ -356,7 +357,7 @@ func TestLoop_WaitExitOnStopFile(t *testing.T) {
 		BackendLabel: "beads",
 	}
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})
 	cfg := Config{
 		Dirs: workctx.WorkContext{
@@ -404,7 +405,7 @@ func TestLoop_NoWaitExitsImmediately(t *testing.T) {
 		BackendLabel: "beads",
 	}
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})
 	cfg := Config{
 		Dirs: workctx.WorkContext{
@@ -506,7 +507,7 @@ func TestLoop_LifecycleStates(t *testing.T) {
 		MaxIterations: 5,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:        st,
 		Git:          gm,
@@ -573,7 +574,7 @@ func TestLoop_LifecycleStates_NoVerifiedOnFailure(t *testing.T) {
 		MaxIterations: 1,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:        st,
 		Git:          gm,
@@ -646,7 +647,7 @@ func TestLoop_CtrlC_SetsPhaseInterrupted(t *testing.T) {
 		MaxIterations: 5,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:        st,
 		Git:          gm,
@@ -740,7 +741,7 @@ func TestLoop_OnIterationStartCalledEachIteration(t *testing.T) {
 		MaxIterations: 10,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:         st,
 		Git:           gm,
@@ -799,7 +800,7 @@ func TestLoop_ActionRetry_ReleasesClaimBeforeNextSelection(t *testing.T) {
 		MaxIterations: 1,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:        st,
 		Git:          gm,
@@ -861,7 +862,7 @@ func TestLoop_SignalRetry_ReleasesClaimBeforeNextSelection(t *testing.T) {
 		MaxIterations: 1,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:        st,
 		Git:          gm,
@@ -911,7 +912,7 @@ func TestLoop_EvolveRestart_ReleasedClaimResumesWithoutHalt(t *testing.T) {
 	}
 
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	cfg := Config{
 		Dirs: workctx.WorkContext{
 			ProjectDir: dir,
@@ -1004,7 +1005,7 @@ func TestLoop_WaitMode_PicksUpReassignedBead(t *testing.T) {
 	backend.Total = 1
 	backend.BackendLabel = "beads"
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})
 	cfg := Config{
 		Dirs: workctx.WorkContext{

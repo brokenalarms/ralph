@@ -2,6 +2,7 @@ package loop
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -228,7 +229,7 @@ func TestLoop_RejectedIterationResumesSessionThenFallsBackToColdAgent(t *testing
 	iterationRuns := 0
 	iterationRunsAtFirstVerify := 0
 
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	cfg := Config{
 		Dirs:          workctx.WorkContext{ProjectDir: dir, WorkDir: dir, RalphDir: ralphDir, PromptsDir: promptsDir},
 		MaxIterations: 1,

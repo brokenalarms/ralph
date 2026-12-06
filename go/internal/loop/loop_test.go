@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -57,7 +58,7 @@ func newTestVerifier(t *testing.T, cfg Config, logger *logging.Logger, stubs ...
 		PromptsDir:            cfg.Dirs.PromptsDir,
 		RalphDir:              cfg.Dirs.RalphDir,
 		Timeouts:              cfg.Timeouts,
-		TestIdleTimeout:           cfg.TestIdleTimeout,
+		TestIdleTimeout:       cfg.TestIdleTimeout,
 		CompileCheckTimeout:   cfg.CompileCheckTimeout,
 	}, logger, rf, q)
 }
@@ -284,7 +285,7 @@ func TestRun_ExitsOnGitHubUnreachable(t *testing.T) {
 		MaxIterations: 5,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:        st,
 		Git:          gm,
@@ -336,7 +337,7 @@ func TestLoopTaskDescription_Standalone(t *testing.T) {
 		MaxIterations: 1,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,
@@ -357,7 +358,7 @@ func TestLoopTaskDescription_Standalone(t *testing.T) {
 		MaxIterations: 1,
 		CallsPerHour:  80,
 	}
-	loggerNil := logging.New(nil)
+	loggerNil := logging.NewWithWriter(io.Discard)
 	lNil := New(cfgNil, Modules{
 		State:       st,
 		Git:         gm,

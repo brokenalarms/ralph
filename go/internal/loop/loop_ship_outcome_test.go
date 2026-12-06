@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -42,7 +43,7 @@ func TestDoShip_MergeError_PopulatesShipErr(t *testing.T) {
 		AutoMerge: true,
 		Dirs:      workctx.WorkContext{ProjectDir: dir, WorkDir: dir, RalphDir: filepath.Join(dir, ".ralph")},
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,
@@ -107,7 +108,7 @@ func TestFinalizePR_UnclassifiedShipFailure_LeavesBeadOpen(t *testing.T) {
 		Dirs:      workctx.WorkContext{ProjectDir: dir, WorkDir: dir, RalphDir: filepath.Join(dir, ".ralph")},
 	}
 	var buf bytes.Buffer
-	logger := logging.New(&buf)
+	logger := logging.NewWithWriter(&buf)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,

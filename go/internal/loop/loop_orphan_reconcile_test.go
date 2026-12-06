@@ -1,6 +1,7 @@
 package loop
 
 import (
+	"io"
 	"testing"
 
 	"github.com/brokenalarms/ralph/internal/config"
@@ -47,7 +48,7 @@ func TestReconcileOrphanedClaims_ReopensOrphansExceptResumeTarget(t *testing.T) 
 	l := &Loop{
 		state:       st,
 		taskBackend: backend,
-		logger:      logging.New(nil),
+		logger:      logging.NewWithWriter(io.Discard),
 	}
 
 	l.reconcileOrphanedClaims()
@@ -78,7 +79,7 @@ func TestReconcileOrphanedClaims_NoResumeTargetReopensAll(t *testing.T) {
 	l := &Loop{
 		state:       st,
 		taskBackend: backend,
-		logger:      logging.New(nil),
+		logger:      logging.NewWithWriter(io.Discard),
 	}
 
 	l.reconcileOrphanedClaims()

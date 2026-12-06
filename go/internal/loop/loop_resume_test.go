@@ -3,6 +3,7 @@ package loop
 import (
 	"context"
 	"fmt"
+	"io"
 	"path/filepath"
 	"testing"
 
@@ -55,7 +56,7 @@ func TestLoop_HaltsWhenShipFailsAfterPushedCommits(t *testing.T) {
 		MaxIterations: 5,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:        st,
 		Git:          gm,
@@ -117,7 +118,7 @@ func TestResumeTask_HandledFalseRunsAgent(t *testing.T) {
 		MaxIterations: 1,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:        st,
 		Git:          gm,
@@ -183,7 +184,7 @@ func TestResumeTask_ShipExisting_MergesWithoutAgent(t *testing.T) {
 		CallsPerHour:  80,
 		AutoMerge:     true,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:        st,
 		Git:          gm,

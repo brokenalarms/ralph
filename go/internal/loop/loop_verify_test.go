@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -37,7 +38,7 @@ func TestOnSignal_HappyPath(t *testing.T) {
 		MaxIterations: 5,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,
@@ -83,7 +84,7 @@ func TestOnSignal_LLMReject_ExhaustsRetries_SkipsTask(t *testing.T) {
 		CallsPerHour:  80,
 	}
 	llmCalls := 0
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,
@@ -140,7 +141,7 @@ func TestOnSignal_LLMVerify_ModelEscalation(t *testing.T) {
 	}
 	var modelsUsed []string
 	llmCalls := 0
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,
@@ -205,7 +206,7 @@ func TestOnSignal_ConfigDrivenModels(t *testing.T) {
 		VerifyEscalationModel: customEscalation,
 	}
 	var modelsUsed []string
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,
@@ -267,7 +268,7 @@ func TestOnSignal_LLMReject_FixAgent_PassesOnReVerify(t *testing.T) {
 	}
 	fixAgentSpawned := false
 	llmCalls := 0
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,
@@ -336,7 +337,7 @@ func TestOnSignal_LLMReject_FixAgent_TestFailureAfterFix_RetriesInsteadOfBailing
 	llmCalls := 0
 	fixAgentSpawns := 0
 	var lastFixPrompt string
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,
@@ -408,7 +409,7 @@ func TestOnSignal_LLMReject_FixAgent_ReceivesRejectionReason(t *testing.T) {
 	var capturedPrompt string
 	rejectionMsg := "function foo() ignores the error return from bar()"
 	llmCalls := 0
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,
@@ -464,7 +465,7 @@ func TestOnSignal_LLMReject_FixAgentNoSignal_ReturnsFalse(t *testing.T) {
 		MaxIterations: 5,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,
@@ -512,7 +513,7 @@ func TestOnSignal_FireMode_NoDiffAccepted(t *testing.T) {
 	// With no PR diff and no iteration diff, LLMVerifyPR short-circuits
 	// to NoDiff=true without invoking QueryFn.
 	runnerSpawned := false
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,
@@ -572,7 +573,7 @@ func TestOnSignal_PriorIterationCommits_Proceeds(t *testing.T) {
 		MaxIterations: 5,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,
@@ -620,7 +621,7 @@ func TestOnSignal_NoPriorCommits_Rejects(t *testing.T) {
 		MaxIterations: 5,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:        st,
 		Git:          gm,
@@ -657,7 +658,7 @@ func TestAgentModelEscalation(t *testing.T) {
 		CallsPerHour:  80,
 		WorkingModel:  baseModel,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:       st,
 		Git:         gm,
@@ -783,7 +784,7 @@ func TestTryFixReviewComments_RepliesAndResolvesAfterPush(t *testing.T) {
 		MaxIterations: 1,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:  st,
 		Git:    gm,
@@ -828,7 +829,7 @@ func TestFixModelSameAcrossAttempts(t *testing.T) {
 		FixModel:   fixModel,
 		RalphDir:   ralphDir,
 		PromptsDir: promptsDir,
-	}, logging.New(nil), verifier.RunnerFactoryFunc(func() verifier.Runner {
+	}, logging.NewWithWriter(io.Discard), verifier.RunnerFactoryFunc(func() verifier.Runner {
 		return &stubRunner{
 			result: claude.Result{Completed: true},
 			onRunCfg: func(cfg claude.RunConfig) {
@@ -872,7 +873,7 @@ func TestFixModelDefaultOpusFromFirstAttempt(t *testing.T) {
 	var capturedModels []string
 	vrf := verifier.New(verifier.Config{
 		RalphDir: ralphDir,
-	}, logging.New(nil), verifier.RunnerFactoryFunc(func() verifier.Runner {
+	}, logging.NewWithWriter(io.Discard), verifier.RunnerFactoryFunc(func() verifier.Runner {
 		return &stubRunner{
 			result: claude.Result{Completed: true},
 			onRunCfg: func(cfg claude.RunConfig) {
@@ -925,7 +926,7 @@ func TestTryFixCI_OutOfScopeFixPreservedAndPushed(t *testing.T) {
 		MaxIterations: 1,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:  st,
 		Git:    gm,
@@ -982,13 +983,13 @@ func TestVerifyGate_RunsInWorktreeNotProjectDir(t *testing.T) {
 			WorkDir:    worktreeDir,
 			RalphDir:   ralphDir,
 		},
-		MaxIterations: 1,
-		CallsPerHour:  80,
-		TestIdleTimeout:   5 * time.Second,
+		MaxIterations:   1,
+		CallsPerHour:    80,
+		TestIdleTimeout: 5 * time.Second,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	vrf := verifier.New(verifier.Config{
-		ProjectDir:  projectDir,
+		ProjectDir:      projectDir,
 		TestIdleTimeout: 5 * time.Second,
 	}, logger, nil, &stubQuerier{fn: func(_ context.Context, _, _, _ string) (string, error) {
 		return approveVerdict("looks good"), nil
@@ -1041,7 +1042,7 @@ func TestRunVerifyPipeline_SignalCommitDropped_InfraAbort(t *testing.T) {
 		CallsPerHour:  80,
 		// MaxLLMVerifyAttempts left at default (3) so the skip threshold is clear.
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	backend := &testutil.StubBackend{Remaining: 1, Total: 1, Description: "test task"}
 	l := New(cfg, Modules{
 		State:       st,
@@ -1125,7 +1126,7 @@ func TestRunVerifyPipeline_WorktreeBranchButProjectDir_InfraAbort(t *testing.T) 
 		MaxIterations: 5,
 		CallsPerHour:  80,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	backend := &testutil.StubBackend{Remaining: 1, Total: 1, Description: "test task"}
 	l := New(cfg, Modules{
 		State:       st,
@@ -1193,7 +1194,7 @@ func TestRunVerifyPipeline_EmptyDiffAheadOfBase_AbortsAsToolingError(t *testing.
 		CallsPerHour:  80,
 	}
 	llmCalls := 0
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	backend := &testutil.StubBackend{Remaining: 1, Total: 1, Description: "test task"}
 	l := New(cfg, Modules{
 		State:       st,
@@ -1315,16 +1316,16 @@ func TestRunVerifyPipeline_HappyPath_ExactlyOneTestExecution(t *testing.T) {
 
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: gitDir, WorkDir: gitDir, DiffFromBaseResult: "+ stub diff"})
 	cfg := Config{
-		Dirs:          workctx.WorkContext{ProjectDir: gitDir, WorkDir: gitDir, RalphDir: ralphDir, PromptsDir: promptsDir},
-		MaxIterations: 5,
-		CallsPerHour:  80,
-		TestIdleTimeout:   5 * time.Second,
+		Dirs:            workctx.WorkContext{ProjectDir: gitDir, WorkDir: gitDir, RalphDir: ralphDir, PromptsDir: promptsDir},
+		MaxIterations:   5,
+		CallsPerHour:    80,
+		TestIdleTimeout: 5 * time.Second,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	vrf := verifier.New(verifier.Config{
-		ProjectDir:  gitDir,
-		PromptsDir:  promptsDir,
-		RalphDir:    ralphDir,
+		ProjectDir:      gitDir,
+		PromptsDir:      promptsDir,
+		RalphDir:        ralphDir,
 		TestIdleTimeout: 5 * time.Second,
 	}, logger, nil, &stubQuerier{fn: func(_ context.Context, _, _, _ string) (string, error) {
 		return approveVerdict("looks good"), nil
@@ -1376,16 +1377,16 @@ func TestRunVerifyPipeline_NoCodeNeeded_TreeUnchanged_ZeroTestExecutions(t *test
 
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: gitDir, WorkDir: gitDir})
 	cfg := Config{
-		Dirs:          workctx.WorkContext{ProjectDir: gitDir, WorkDir: gitDir, RalphDir: ralphDir, PromptsDir: promptsDir},
-		MaxIterations: 5,
-		CallsPerHour:  80,
-		TestIdleTimeout:   5 * time.Second,
+		Dirs:            workctx.WorkContext{ProjectDir: gitDir, WorkDir: gitDir, RalphDir: ralphDir, PromptsDir: promptsDir},
+		MaxIterations:   5,
+		CallsPerHour:    80,
+		TestIdleTimeout: 5 * time.Second,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	vrf := verifier.New(verifier.Config{
-		ProjectDir:  gitDir,
-		PromptsDir:  promptsDir,
-		RalphDir:    ralphDir,
+		ProjectDir:      gitDir,
+		PromptsDir:      promptsDir,
+		RalphDir:        ralphDir,
 		TestIdleTimeout: 5 * time.Second,
 	}, logger, nil, &stubQuerier{fn: func(_ context.Context, _, _, _ string) (string, error) {
 		return approveVerdict("confirmed no code needed"), nil
@@ -1458,7 +1459,7 @@ func TestOnSignal_LLMVerify_ReceivesPipelineTestOutcome(t *testing.T) {
 				CallsPerHour:  80,
 			}
 			var prompts []string
-			logger := logging.New(nil)
+			logger := logging.NewWithWriter(io.Discard)
 			l := New(cfg, Modules{
 				State:       st,
 				Git:         gm,

@@ -2,6 +2,7 @@ package loop
 
 import (
 	"context"
+	"io"
 	"path/filepath"
 	"testing"
 
@@ -61,7 +62,7 @@ func TestLoop_EvolveRestartsAfterMerge(t *testing.T) {
 				AutoMerge:     true,
 				Evolve:        true,
 			}
-			logger := logging.New(nil)
+			logger := logging.NewWithWriter(io.Discard)
 
 			// Binary unchanged at startup; changes after iter1 completes (end-of-task
 			// evolve check detects the rebuild and restarts before iter2 begins).
@@ -144,7 +145,7 @@ func TestLoop_EvolveRestartsOnNoCommitsWhenBinaryChanged(t *testing.T) {
 		CallsPerHour:  80,
 		Evolve:        true,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 
 	postTaskFired := 0
 	postTaskHook := &stubPostTaskHook{fn: func(_ context.Context, _ string, _ int, _ bool) {
@@ -217,7 +218,7 @@ func TestLoop_EvolveNoRestartOnUnchangedBinary(t *testing.T) {
 		AutoMerge:     true,
 		Evolve:        true,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 	l := New(cfg, Modules{
 		State:        st,
 		Git:          gm,
@@ -280,7 +281,7 @@ func TestLoop_EvolveStackedCloseRestartsOnBinaryChange(t *testing.T) {
 		AutoMerge:     true,
 		Evolve:        true,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 
 	// Calls: startup=old, iter1-end=old, iter2-end=old, iter3-end=new.
 	// iter1 and iter2 complete; iter3's end-of-task check detects the change.
@@ -392,7 +393,7 @@ func TestLoop_EvolveRestartsAfterMergeFailure(t *testing.T) {
 		AutoMerge:     true,
 		Evolve:        true,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 
 	// Binary unchanged at startup; changes after iter1 completes.
 	hasher := &stubBinaryHasher{Hashes: [][]byte{
@@ -468,7 +469,7 @@ func TestLoop_EvolveEndOfTaskOrdering(t *testing.T) {
 		AutoMerge:     true,
 		Evolve:        true,
 	}
-	logger := logging.New(nil)
+	logger := logging.NewWithWriter(io.Discard)
 
 	// Binary unchanged throughout — loop completes normally without restarting.
 	hasher := unchangedBinaryHasher()
@@ -556,7 +557,7 @@ func TestLoop_EvolveEndOfWaitOrdering(t *testing.T) {
 			Wait:          true,
 			Evolve:        true,
 		}
-		logger := logging.New(nil)
+		logger := logging.NewWithWriter(io.Discard)
 
 		// Binary unchanged at startup; changes after waitForTasks exits (simulating
 		// a rebuild that happened during the wait period).
@@ -649,7 +650,7 @@ func TestLoop_EvolveEndOfWaitOrdering(t *testing.T) {
 			Evolve:        true,
 			AutoMerge:     true,
 		}
-		logger := logging.New(nil)
+		logger := logging.NewWithWriter(io.Discard)
 
 		postTaskCalls := 0
 		postTaskHook := &stubPostTaskHook{fn: func(_ context.Context, _ string, _ int, _ bool) {

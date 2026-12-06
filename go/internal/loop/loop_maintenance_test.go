@@ -2,6 +2,7 @@ package loop
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -33,7 +34,7 @@ func newMaintenanceLoop(t *testing.T, backend tasks.Backend, interval time.Durat
 	t.Helper()
 	ralphDir := t.TempDir()
 	return &Loop{
-		logger:      logging.New(nil),
+		logger:      logging.NewWithWriter(io.Discard),
 		taskBackend: backend,
 		cfg: Config{
 			Dirs:                 workctx.WorkContext{RalphDir: ralphDir},
