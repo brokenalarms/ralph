@@ -177,6 +177,12 @@ func (r *Runner) Run(cfg RunConfig) (Result, error) {
 		}
 	}
 
+	if result.SessionID == "" {
+		if runLog, err := readLogFrom(cfg.RawLog, runLogStart); err == nil {
+			result.SessionID = firstSessionID(runLog)
+		}
+	}
+
 	return result, nil
 }
 
