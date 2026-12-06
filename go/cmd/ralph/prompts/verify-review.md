@@ -24,7 +24,12 @@ If the diff is truncated, judge based on what you CAN see. Do not reject solely 
 
 The diff may contain changes from other tasks in the same PR. Ignore unrelated changes — only evaluate whether the task's requirements are met.
 
-This diff has already passed compilation and the full test suite. Do not reject for suspected compilation errors — variables that appear undefined in the diff may be defined elsewhere in the file. Trust the test results for correctness; focus your review on whether the task's intent is satisfied.
+## Test results
+{{TEST_OUTCOME}}
+
+The orchestrator runs the project's test command itself and reports the outcome above. Do not run the test command. Judge a criterion such as "the test command passes" from that outcome: passed satisfies it; skipped or not run means this diff cannot satisfy it and it is outside the agent's control, so do not reject the work for it.
+
+This diff has already passed compilation. Do not reject for suspected compilation errors — variables that appear undefined in the diff may be defined elsewhere in the file. Focus your review on whether the task's intent is satisfied.
 
 Some tasks are implemented through prompt or configuration changes (markdown files, .md templates, YAML, TOML) rather than traditional code. Changes to prompt files, instruction templates, or agent behavior documentation are valid implementations when the task describes agent behavior, workflows, or instructions. For these changes, only checklist item 1 (acceptance criteria) applies — do not reject for missing tests, error handling, or edge cases.
 

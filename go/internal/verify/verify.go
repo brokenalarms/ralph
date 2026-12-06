@@ -55,6 +55,30 @@ type Result struct {
 	Dir          string // the directory the command ran in
 }
 
+// TestOutcome is what the orchestrator's own run of the project's test
+// command reported for the tree under verification. The LLM verifier is told
+// this outcome instead of running the test command itself.
+type TestOutcome string
+
+const (
+	TestsPassed           TestOutcome = "passed"
+	TestsFailed           TestOutcome = "failed"
+	TestsSkippedNoCommand TestOutcome = "skipped-no-command"
+	TestsNotRun           TestOutcome = "not-run"
+)
+
+// OutcomeOf classifies a test-run Result as a TestOutcome.
+func OutcomeOf(r Result) TestOutcome {
+	switch {
+	case r.ScriptMissing:
+		return TestsSkippedNoCommand
+	case r.Passed:
+		return TestsPassed
+	default:
+		return TestsFailed
+	}
+}
+
 // TestCommand holds the detected test runner for a project.
 type TestCommand struct {
 	Cmd  string
@@ -308,6 +332,7 @@ type ReviewPromptInput struct {
 	Acceptance  string
 	Diff        string // pre-fetched diff
 	DiffSource  string // "PR" or "iteration"
+	TestOutcome string // rendered test-outcome status fragment
 }
 
 // BuildReviewPrompt loads prompts/verify-review.md from the configured
@@ -338,6 +363,7 @@ func BuildReviewPrompt(in ReviewPromptInput) (string, error) {
 	prompt = strings.ReplaceAll(prompt, "{{TASK_DESCRIPTION}}", in.Description)
 	prompt = strings.ReplaceAll(prompt, "{{ACCEPTANCE_CRITERIA}}", in.Acceptance)
 	prompt = strings.ReplaceAll(prompt, "{{DIFF_SOURCE}}", source)
+	prompt = strings.ReplaceAll(prompt, "{{TEST_OUTCOME}}", in.TestOutcome)
 	prompt = strings.ReplaceAll(prompt, "{{DIFF}}", diff)
 	return prompt, nil
 }

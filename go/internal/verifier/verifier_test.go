@@ -676,3 +676,46 @@ func TestVerifier_RunBaselineTests_EmitsHeartbeat(t *testing.T) {
 		t.Errorf("expected a heartbeat line during a slow baseline run, got: %s", buf.String())
 	}
 }
+
+// The verifier is told the orchestrator's test outcome instead of running the
+// test command itself: each TestOutcome selects its own status fragment, and
+// both the diff-review and no-code-needed prompts carry it. A zero outcome is
+// reported as not run, never as passed.
+func TestVerifier_LLMVerify_TestOutcomeSelectsFragment(t *testing.T) {
+	cases := map[verify.TestOutcome]string{
+		verify.TestsPassed:           "status-verify-tests-passed.md",
+		verify.TestsFailed:           "status-verify-tests-failed.md",
+		verify.TestsSkippedNoCommand: "status-verify-tests-skipped.md",
+		verify.TestsNotRun:           "status-verify-tests-not-run.md",
+		"":                           "status-verify-tests-not-run.md",
+	}
+	promptsDir := t.TempDir()
+	for _, name := range []string{"verify-review.md", "verify-no-code-needed.md"} {
+		if err := os.WriteFile(filepath.Join(promptsDir, name), []byte("OUTCOME={{TEST_OUTCOME}}"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, fragment := range cases {
+		if err := os.WriteFile(filepath.Join(promptsDir, fragment), []byte("FRAGMENT:"+fragment+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for outcome, fragment := range cases {
+		for _, noCode := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%q/noCodeNeeded=%v", outcome, noCode), func(t *testing.T) {
+				q := newStubQuerier()
+				v := newTestVerifierWithPrompts(t, promptsDir, q)
+				v.LLMVerify(LLMVerifyOpts{
+					Ctx:          context.Background(),
+					Diff:         "+ some diff",
+					NoCodeNeeded: noCode,
+					TestOutcome:  outcome,
+				})
+				if want := "OUTCOME=FRAGMENT:" + fragment; q.LastPrompt() != want {
+					t.Errorf("prompt = %q, want %q", q.LastPrompt(), want)
+				}
+			})
+		}
+	}
+}

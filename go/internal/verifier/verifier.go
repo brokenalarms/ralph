@@ -347,6 +347,24 @@ type LLMVerifyOpts struct {
 	NoCodeNeeded bool
 	// AgentSummary is the agent's explanation of why no code is needed.
 	AgentSummary string
+	// TestOutcome is the orchestrator's test result for this tree; the zero
+	// value is treated as TestsNotRun.
+	TestOutcome verify.TestOutcome
+}
+
+var testOutcomeFragments = map[verify.TestOutcome]string{
+	verify.TestsPassed:           "status-verify-tests-passed.md",
+	verify.TestsFailed:           "status-verify-tests-failed.md",
+	verify.TestsSkippedNoCommand: "status-verify-tests-skipped.md",
+	verify.TestsNotRun:           "status-verify-tests-not-run.md",
+}
+
+func (v *Verifier) testOutcomeFragment(outcome verify.TestOutcome) string {
+	name, ok := testOutcomeFragments[outcome]
+	if !ok {
+		name = testOutcomeFragments[verify.TestsNotRun]
+	}
+	return v.statusFragment(name)
 }
 
 // LLMVerify runs LLM verification with the given opts. It selects the
@@ -380,6 +398,7 @@ func (v *Verifier) LLMVerify(opts LLMVerifyOpts) (verify.Result, string) {
 			"{{TASK_DESCRIPTION}}":    opts.Description,
 			"{{ACCEPTANCE_CRITERIA}}": opts.Acceptance,
 			"{{AGENT_SUMMARY}}":       opts.AgentSummary,
+			"{{TEST_OUTCOME}}":        v.testOutcomeFragment(opts.TestOutcome),
 		})
 		allowedTools = []string{"Read", "Grep", "Glob"}
 		v.logger.Emit(logging.Opts{Domain: logging.LLM, Model: model}, "Verifying no-code-needed claim...")
@@ -392,6 +411,7 @@ func (v *Verifier) LLMVerify(opts LLMVerifyOpts) (verify.Result, string) {
 			Acceptance:  opts.Acceptance,
 			Diff:        opts.Diff,
 			DiffSource:  opts.DiffSource,
+			TestOutcome: v.testOutcomeFragment(opts.TestOutcome),
 		})
 		if buildErr != nil {
 			return v.inconclusive(model, "review prompt unavailable: "+buildErr.Error()), model
