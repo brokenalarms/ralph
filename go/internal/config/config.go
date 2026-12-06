@@ -18,10 +18,11 @@ var Version = "0.1.0-dev"
 // "claude-opus-4-6") only when reproducibility against a specific release
 // is required.
 const (
-	ModelHaiku  = "haiku"
-	ModelSonnet = "sonnet"
-	ModelOpus   = "opus"
-	ModelFable  = "fable"
+	ModelHaiku   = "haiku"
+	ModelSonnet  = "sonnet"
+	ModelOpus    = "opus"
+	ModelFable   = "fable"
+	ModelDefault = "default"
 )
 
 // ModelFamilies lists every recognized model family, in the order checked

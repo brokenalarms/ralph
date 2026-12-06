@@ -681,7 +681,8 @@ var Flags = []FlagDef{
 		Read: func(cfg *Config) string { return cfg.FixModel },
 	},
 	{
-		Help:          "Model for the interactive `ralph task` session (unset = Claude's configured default)",
+		Help:          "Model for the interactive `ralph task` session (default = the account's default model, via the CLI's 'default' alias; a project can override it)",
+		Default:       ModelDefault,
 		ConfigKey:     "task_model",
 		Kind:          KindString,
 		CommentInInit: true,
@@ -692,7 +693,8 @@ var Flags = []FlagDef{
 		Read: func(cfg *Config) string { return cfg.TaskModel },
 	},
 	{
-		Help:          "Model for the interactive `ralph review` session (unset = Claude's configured default)",
+		Help:          "Model for the interactive `ralph review` session (default = the account's default model, via the CLI's 'default' alias; a project can override it)",
+		Default:       ModelDefault,
 		ConfigKey:     "review_model",
 		Kind:          KindString,
 		CommentInInit: true,
