@@ -68,7 +68,7 @@ func TestLoop_onSignal_TestFailure_SpawnsFixAgent(t *testing.T) {
 				fixAgentCalled = true
 				// Fix agent "fixes" by replacing the failing Makefile with a passing one
 				os.WriteFile(filepath.Join(dir, "Makefile"), []byte("ralph-verify:\n\ttrue\n"), 0o644)
-				return &stubRunner{result: claude.Result{SignalDetected: true, Summary: "fixed tests"}}
+				return &stubRunner{result: claude.Result{Completed: true, Summary: "fixed tests"}}
 			},
 		}),
 	})
@@ -215,7 +215,7 @@ func TestLoop_onSignal_LLMReject_SpawnsFixAgent(t *testing.T) {
 			}},
 			newRunner: func() verifier.Runner {
 				fixAgentCalled = true
-				return &stubRunner{result: claude.Result{SignalDetected: true, Summary: "fixed"}}
+				return &stubRunner{result: claude.Result{Completed: true, Summary: "fixed"}}
 			},
 		}),
 	})
@@ -296,7 +296,7 @@ func TestLoop_onSignal_TestFixAttemptsExhausted(t *testing.T) {
 			newRunner: func() verifier.Runner {
 				fixAttempts++
 				// Fix agent signals success but tests keep failing
-				return &stubRunner{result: claude.Result{SignalDetected: true, Summary: "attempted fix"}}
+				return &stubRunner{result: claude.Result{Completed: true, Summary: "attempted fix"}}
 			},
 		}),
 	})
@@ -357,7 +357,7 @@ func TestCompleteTask_CancelledCtx_NoCommits_BeadStaysOpen(t *testing.T) {
 		TaskBackend: backend,
 		Logger:      logger,
 		Verifier:    newTestVerifier(t, cfg, logger),
-		VerifyHook: passingVerifyHook(),
+		VerifyHook:  passingVerifyHook(),
 	})
 	l.runner = &stubRunner{}
 
@@ -365,7 +365,7 @@ func TestCompleteTask_CancelledCtx_NoCommits_BeadStaysOpen(t *testing.T) {
 	cancel() // pre-cancel to simulate Ctrl-C
 
 	l.completeTask(ctx, completeTaskParams{
-		result:     claude.Result{SignalDetected: true},
+		result:     claude.Result{Completed: true},
 		headBefore: "same-sha",
 		workDir:    dir,
 		rawLogPath: filepath.Join(ralphDir, "raw.log"),
@@ -413,7 +413,7 @@ func TestCompleteTask_CancelledCtx_NoPR_BeadStaysOpen(t *testing.T) {
 		TaskBackend: backend,
 		Logger:      logger,
 		Verifier:    newTestVerifier(t, cfg, logger),
-		VerifyHook: passingVerifyHook(),
+		VerifyHook:  passingVerifyHook(),
 	})
 	l.runner = &stubRunner{}
 
@@ -421,7 +421,7 @@ func TestCompleteTask_CancelledCtx_NoPR_BeadStaysOpen(t *testing.T) {
 	cancel() // pre-cancel to simulate Ctrl-C
 
 	l.completeTask(ctx, completeTaskParams{
-		result:     claude.Result{SignalDetected: true},
+		result:     claude.Result{Completed: true},
 		headBefore: "before",
 		workDir:    dir,
 		rawLogPath: filepath.Join(ralphDir, "raw.log"),
@@ -495,7 +495,7 @@ func TestCompleteTask_NoNewCommits_ExistingOpenPR_MergesViaFinalize(t *testing.T
 	})
 
 	out := l.completeTask(context.Background(), completeTaskParams{
-		result:     claude.Result{SignalDetected: true},
+		result:     claude.Result{Completed: true},
 		headBefore: "same-sha",
 		workDir:    dir,
 		rawLogPath: filepath.Join(ralphDir, "raw.log"),
@@ -585,7 +585,7 @@ func TestCompleteTask_NoNewCommits_ExistingOpenPR_FailingCI_StaysOpen(t *testing
 	})
 
 	out := l.completeTask(context.Background(), completeTaskParams{
-		result:     claude.Result{SignalDetected: true},
+		result:     claude.Result{Completed: true},
 		headBefore: "same-sha",
 		workDir:    dir,
 		rawLogPath: filepath.Join(ralphDir, "raw.log"),
@@ -645,12 +645,12 @@ func TestCompleteTask_NoNewCommits_ExistingMergedPR_ClosesDirectly(t *testing.T)
 		TaskBackend: backend,
 		Logger:      logger,
 		Verifier:    newTestVerifier(t, cfg, logger),
-		VerifyHook: passingVerifyHook(),
+		VerifyHook:  passingVerifyHook(),
 	})
 	l.runner = &stubRunner{}
 
 	out := l.completeTask(context.Background(), completeTaskParams{
-		result:     claude.Result{SignalDetected: true},
+		result:     claude.Result{Completed: true},
 		headBefore: "same-sha",
 		workDir:    dir,
 		rawLogPath: filepath.Join(ralphDir, "raw.log"),
@@ -717,7 +717,7 @@ func TestCompleteTask_CancelledCtx_FinalizePR_BeadStaysOpen(t *testing.T) {
 		TaskBackend: backend,
 		Logger:      logger,
 		Verifier:    newTestVerifier(t, cfg, logger),
-		VerifyHook: passingVerifyHook(),
+		VerifyHook:  passingVerifyHook(),
 	})
 	l.runner = &stubRunner{}
 
@@ -725,7 +725,7 @@ func TestCompleteTask_CancelledCtx_FinalizePR_BeadStaysOpen(t *testing.T) {
 	cancel() // pre-cancel to simulate Ctrl-C
 
 	l.completeTask(ctx, completeTaskParams{
-		result:     claude.Result{SignalDetected: true},
+		result:     claude.Result{Completed: true},
 		headBefore: "before",
 		workDir:    dir,
 		rawLogPath: filepath.Join(ralphDir, "raw.log"),

@@ -68,7 +68,7 @@ type fixPlan struct {
 // attempt or spawning a fix agent.
 //
 // Returns (true, "") once every check passes, (false, "") when the
-// movement guard trips, a check aborts, or a fix agent fails to signal, and
+// movement guard trips, a check aborts, or a fix agent exits without completing, and
 // (false, skipReason) — skipReason formatted from plan.exhaustedFormat —
 // once maxAttempts is exhausted.
 func (l *Loop) runFixLoop(ctx context.Context, plan fixPlan) (bool, string) {
@@ -118,7 +118,7 @@ func (l *Loop) runFixLoop(ctx context.Context, plan fixPlan) (bool, string) {
 			RawLogPath:  plan.rawLogPath,
 			Description: plan.spawnDescription,
 		})
-		if !result.SignalDetected {
+		if !result.Completed {
 			return false, ""
 		}
 	}

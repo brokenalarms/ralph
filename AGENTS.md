@@ -7,7 +7,8 @@
 - The orchestrator handles rebase, conflict resolution, and merge programmatically. Agents do not need to manually rebase — the git module ensures the worktree is up to date before any outbound operation.
 
 # Signal files vs state
-- **Signal files** (.signal_complete, .signal_current_task, feedback, stop): agent↔orchestrator communication and user commands (`ralph stop`, `ralph feedback`).
+- **Agent completion** is the structured result the agent returns when it ends its turn (`--json-schema`), read from the final `result` event of the raw log. There are no completion signal files.
+- **Signal files** (feedback, stop): user commands (`ralph stop`, `ralph feedback`).
 - **state.json**: orchestrator-internal state that persists across iterations (iteration count, last task, test results). If it's not agent↔orchestrator communication, it goes in state.json.
 
 # Build

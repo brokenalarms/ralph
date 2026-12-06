@@ -68,7 +68,7 @@ func (l *Loop) fixLoop(ctx context.Context, opts fixLoopSpec) fixLoopResult {
 		RawLogPath:  opts.rawLogPath,
 		Description: opts.description,
 	})
-	if !fixResult.SignalDetected {
+	if !fixResult.Completed {
 		return fixFailed
 	}
 

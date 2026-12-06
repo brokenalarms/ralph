@@ -25,16 +25,13 @@ func promptsDir(t *testing.T) string {
 func testVars(t *testing.T) Vars {
 	t.Helper()
 	return Vars{
-		PromptsDir:       promptsDir(t),
-		ProjectDir:       "/tmp/project",
-		WorkDir:          "/tmp/project/worktree",
-		RalphDir:         "/tmp/project/.ralph",
-		PlanFile:         "/tmp/project/.ralph/plan.md",
-		SignalToken:      "/tmp/project/.ralph/.signal_complete",
-		CurrentTaskToken: "/tmp/project/.ralph/.signal_current_task",
-		AllCompleteToken: "/tmp/project/.ralph/.signal_all_complete",
-		TaskPrompt:       "Fix auth",
-		TaskBackend:      BackendBD,
+		PromptsDir:  promptsDir(t),
+		ProjectDir:  "/tmp/project",
+		WorkDir:     "/tmp/project/worktree",
+		RalphDir:    "/tmp/project/.ralph",
+		PlanFile:    "/tmp/project/.ralph/plan.md",
+		TaskPrompt:  "Fix auth",
+		TaskBackend: BackendBD,
 	}
 }
 
@@ -325,22 +322,8 @@ func TestBuildPrompt_IncludesReflection(t *testing.T) {
 	}
 }
 
-// Proves: the signal protocol warns the agent that writing the signal file
-// triggers immediate process termination, preventing premature signaling.
-func TestBuildPrompt_SignalWarnsAboutTermination(t *testing.T) {
-	v := testVars(t)
-	result, err := BuildPrompt(v)
-	if err != nil {
-		t.Fatalf("BuildPrompt: %v", err)
-	}
-
-	if !strings.Contains(result, "kill") || !strings.Contains(result, "immediately") {
-		t.Error("signal protocol should warn that the process will be killed immediately after signal")
-	}
-}
-
-// Proves: the bd execution template specifies that pushing and PR creation
-// must happen before signaling completion.
+// Proves: the bd execution template leaves pushing to the orchestrator and
+// ends with the structured-result finish step.
 func TestBuildPrompt_BDCompletionOrderNoPush(t *testing.T) {
 	v := testVars(t)
 	v.TaskBackend = BackendBD
@@ -352,9 +335,8 @@ func TestBuildPrompt_BDCompletionOrderNoPush(t *testing.T) {
 	if strings.Contains(result, "Push your branch") {
 		t.Error("completion section must not include push step — orchestrator owns push")
 	}
-	signalIdx := strings.Index(result, "Signal completion by writing to the signal file")
-	if signalIdx < 0 {
-		t.Fatal("bd completion section missing signal step")
+	if !strings.Contains(result, "Finish by returning the structured result") {
+		t.Fatal("bd completion section missing finish step")
 	}
 }
 
@@ -2229,7 +2211,7 @@ func TestVerifyCIPrompt_UnreproducibleCheckGuidance(t *testing.T) {
 	}
 }
 
-// Proves: verify-ci.md keeps all placeholders and the commit-before-signal
+// Proves: verify-ci.md keeps all placeholders and the commit-before-finish
 // ordering instruction intact after the no-test-gaming and branch-diff
 // additions.
 func TestVerifyCIPrompt_PlaceholdersAndOrderingIntact(t *testing.T) {
@@ -2239,18 +2221,18 @@ func TestVerifyCIPrompt_PlaceholdersAndOrderingIntact(t *testing.T) {
 	}
 	s := string(content)
 
-	for _, placeholder := range []string{"{{TASK_TITLE}}", "{{FAILED_CHECKS}}", "{{CI_LOG}}", "{{SIGNAL_COMPLETE}}"} {
+	for _, placeholder := range []string{"{{TASK_TITLE}}", "{{FAILED_CHECKS}}", "{{CI_LOG}}"} {
 		if !strings.Contains(s, placeholder) {
 			t.Errorf("verify-ci.md missing placeholder %s", placeholder)
 		}
 	}
 
-	if !strings.Contains(s, "must complete BEFORE") {
-		t.Error("verify-ci.md missing commit-before-signal ordering instruction")
+	if !strings.Contains(s, "Commit before finishing") {
+		t.Error("verify-ci.md missing commit-before-finish ordering instruction")
 	}
 	commitIdx := strings.Index(s, "`git add` all changed files")
-	signalIdx := strings.Index(s, "Signal completion:")
-	if commitIdx < 0 || signalIdx < 0 || commitIdx > signalIdx {
-		t.Error("verify-ci.md commit step must appear before the signal step")
+	finishIdx := strings.Index(s, "Finish by returning the structured result")
+	if commitIdx < 0 || finishIdx < 0 || commitIdx > finishIdx {
+		t.Error("verify-ci.md commit step must appear before the finish step")
 	}
 }

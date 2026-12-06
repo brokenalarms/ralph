@@ -349,53 +349,24 @@ func TestFormatStreamOutput_NormalLine(t *testing.T) {
 	}
 }
 
-// Verifies that Bash commands writing to .signal_* files are detected and
-// reformatted with a [signal] prefix instead of [Bash], so signal writes
-// stand out visually as task boundary markers in the stream output.
-func TestParseSignalLine_CurrentTask(t *testing.T) {
-	name, msg, ok := parseSignalLine(`[Bash] echo "Implement feature X" > /path/to/.ralph/.signal_current_task`)
+// Verifies that the agent's StructuredOutput completion is parsed into its
+// outcome and summary, so it can be shown as a [signal] task-boundary line.
+func TestParseSignalLine_StructuredOutput(t *testing.T) {
+	name, msg, ok := parseSignalLine(`[StructuredOutput] no_code_needed: already fixed on main`)
 	if !ok {
-		t.Fatal("should detect signal_current_task write")
+		t.Fatal("should detect the structured completion")
 	}
-	if name != "current_task" {
-		t.Errorf("name = %q, want current_task", name)
-	}
-	if msg != "Implement feature X" {
-		t.Errorf("msg = %q, want 'Implement feature X'", msg)
+	if name != "no_code_needed" || msg != "already fixed on main" {
+		t.Errorf("got (%q, %q)", name, msg)
 	}
 }
 
-// Verifies that .signal_complete writes are detected.
-func TestParseSignalLine_Complete(t *testing.T) {
-	name, msg, ok := parseSignalLine(`[Bash] echo "Done with the task" > /some/path/.signal_complete`)
-	if !ok {
-		t.Fatal("should detect signal_complete write")
-	}
-	if name != "complete" {
-		t.Errorf("name = %q, want complete", name)
-	}
-	if msg != "Done with the task" {
-		t.Errorf("msg = %q, want 'Done with the task'", msg)
-	}
-}
-
-// Verifies that .signal_all_complete writes are detected.
-func TestParseSignalLine_AllComplete(t *testing.T) {
-	name, _, ok := parseSignalLine(`[Bash] echo "All done" > /some/path/.signal_all_complete`)
-	if !ok {
-		t.Fatal("should detect signal_all_complete write")
-	}
-	if name != "all_complete" {
-		t.Errorf("name = %q, want all_complete", name)
-	}
-}
-
-// Verifies that normal Bash commands are NOT treated as signal writes.
+// Verifies that normal Bash commands are NOT treated as completion lines.
 func TestParseSignalLine_NormalBash(t *testing.T) {
 	for _, line := range []string{
 		`[Bash] ls -la`,
 		`[Bash] echo "hello" > /tmp/output.txt`,
-		`[Bash] cat .signal_complete`,
+		`[Bash] cat StructuredOutput`,
 	} {
 		if _, _, ok := parseSignalLine(line); ok {
 			t.Errorf("should not match %q", line)

@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/brokenalarms/ralph/internal/analyzer"
@@ -177,7 +176,7 @@ func (l *Loop) initWorktree(ctx context.Context) error {
 type analyzeIterationParams struct {
 	hasDiff      bool
 	changedFiles []string
-	signals      claude.SignalPaths
+	completed    bool
 }
 
 // analyzeIteration assembles an IterationState from pre-computed git data and
@@ -187,18 +186,10 @@ func analyzeIteration(p analyzeIterationParams, rawLogPath string, logStart int,
 	iterLog := readLogFrom(rawLogPath, logStart)
 	newCommits := headBefore != "" && headAfter != "" && headBefore != headAfter
 
-	hasSignal := false
-	if _, err := os.Stat(p.signals.Complete); err == nil {
-		hasSignal = true
-	}
-	if _, err := os.Stat(p.signals.AllComplete); err == nil {
-		hasSignal = true
-	}
-
 	return analyzer.IterationState{
 		HasDiff:      p.hasDiff,
 		NewCommits:   newCommits,
-		HasSignal:    hasSignal,
+		HasSignal:    p.completed,
 		ChangedFiles: p.changedFiles,
 		IterationLog: iterLog,
 		TaskKey:      taskKey,
@@ -258,7 +249,7 @@ func (l *Loop) processRunOutcome(result claude.Result, elapsed time.Duration, ru
 		l.logger.Emit(logging.Opts{Domain: logging.Analyzer, Level: logging.Warn}, "Analysis: %s", analysisResult.Reason)
 		l.recordAttempt(AttemptEvent{Summary: summary, DiffStat: diffStat, Analysis: "warn: " + analysisDesc})
 	default:
-		if !result.SignalDetected {
+		if !result.Completed {
 			l.recordAttempt(AttemptEvent{Summary: summary, DiffStat: diffStat, Analysis: analysisDesc})
 		}
 	}

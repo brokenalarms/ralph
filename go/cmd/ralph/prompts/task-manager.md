@@ -428,8 +428,8 @@ and reads them via the multimodal Read tool.
 
 ## Architecture awareness
 
-- **Signal files**: agent↔orchestrator communication
-  (`{{RALPH_DIR}}/.signal_complete`, `{{RALPH_DIR}}/.signal_current_task`)
+- **Agent completion**: the agent ends its turn with a structured result
+  (`--json-schema`); signal files are only user commands (`feedback`, `stop`)
 - **state.json**: orchestrator state (`{{RALPH_DIR}}/state.json`)
 - **Worktrees**: each iteration gets a fresh branch; squash-merge back to main
 - The agent cannot run `bd close` — the orchestrator owns closing beads after

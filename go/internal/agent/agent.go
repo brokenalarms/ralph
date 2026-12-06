@@ -25,9 +25,8 @@ const (
 )
 
 type Runner struct {
-	Logger         claude.Log
-	OnTaskDetected claude.OnTaskDetected
-	Model          string
+	Logger claude.Log
+	Model  string
 	// ProjectDir is the repository root that agents must NEVER chdir into.
 	// All agent spawn paths (Run, Query, Interactive) reject workDir values
 	// that are empty or equal to ProjectDir. This is the chokepoint that
@@ -73,12 +72,11 @@ func (r *Runner) checkWorkDir(workDir string) error {
 
 // Run spawns a non-interactive agent process. This is the single code path
 // for iteration agents, fix agents, and any other long-running invocation
-// that polls for signal files.
+// that ends with a structured completion.
 func (r *Runner) Run(cfg claude.RunConfig) (claude.Result, error) {
 	if err := r.checkWorkDir(cfg.WorkDir); err != nil {
 		return claude.Result{}, err
 	}
-	r.inner.OnTaskDetected = r.OnTaskDetected
 	return r.inner.Run(cfg)
 }
 
@@ -113,8 +111,8 @@ func (r *Runner) Query(ctx context.Context, workDir, prompt, model string, allow
 	cmd := exec.CommandContext(ctx, "claude", args...)
 	cmd.Dir = workDir
 	// Disable Claude's machine-local auto-memory for reproducible verification,
-	// and auto-compaction so the LLM verifier uses the full 200K context window
-	// instead of being silently summarized.
+	// and auto-compaction so the LLM verifier uses the model's full context
+	// window instead of being silently summarized.
 	cmd.Env = append(os.Environ(), "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1", "DISABLE_AUTO_COMPACT=1")
 	out, err := cmd.CombinedOutput()
 	return strings.TrimSpace(string(out)), err

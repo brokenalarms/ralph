@@ -161,7 +161,7 @@ func TestLoop_NewTasksPickedUpBetweenIterations(t *testing.T) {
 				backend.Unlock()
 			}
 		},
-		result: claude.Result{SignalDetected: true},
+		result: claude.Result{Completed: true},
 	}
 
 	gm := git.NewStub(git.StubRepoConfig{
@@ -1061,4 +1061,3 @@ func TestLoop_BranchForTask_TransportError_SkipsTask(t *testing.T) {
 		t.Errorf("bead must not be closed after transport skip, got %v", backend.ClosedIDs)
 	}
 }
-

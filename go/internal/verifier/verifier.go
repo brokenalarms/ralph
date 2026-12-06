@@ -4,7 +4,7 @@
 // its stateless public API.
 //
 // Verifier exposes individual operations (run tests, compile check, LLM
-// verify, spawn fix-agent subprocesses) rather than an all-in-one OnSignal
+// verify, spawn fix-agent subprocesses) rather than an all-in-one OnComplete
 // entry point. The loop orchestrates these operations: it fetches fresh
 // HEAD/diff from its own git module between calls, tracks retry counters as
 // local variables, and writes state-store side effects. Verifier never holds
@@ -72,10 +72,6 @@ type Config struct {
 	Timeouts              claude.Timeouts
 	TestTimeout           time.Duration
 	CompileCheckTimeout   time.Duration
-
-	// Signals is the set of paths used by fix-agent subprocesses to signal
-	// completion. It is data, not a module reference.
-	Signals claude.SignalPaths
 }
 
 // RunnerFactory produces a fresh fix-agent runner on each call. Verifier
@@ -417,8 +413,7 @@ func (v *Verifier) FixModel(_ int) string {
 type FixAgentResult = claude.Result
 
 // FixAgentInput is the data-only input for SpawnFixAgent. Template is the
-// prompt template filename; Vars holds its substitution map (do not include
-// {{SIGNAL_COMPLETE}} — SpawnFixAgent injects it from cfg.RalphDir).
+// prompt template filename; Vars holds its substitution map.
 // Attempt drives FixModel selection; Description tags log lines (defaults to
 // the template name when empty).
 type FixAgentInput struct {
@@ -431,19 +426,11 @@ type FixAgentInput struct {
 	Description string
 }
 
-// SpawnFixAgent loads in.Template, substitutes in.Vars plus
-// {{SIGNAL_COMPLETE}} (derived from cfg.RalphDir), and spawns a fix-agent
-// subprocess. Model is chosen by FixModel(in.Attempt). Returns the agent
-// result so the caller can check SignalDetected.
+// SpawnFixAgent loads in.Template, substitutes in.Vars, and spawns a
+// fix-agent subprocess. Model is chosen by FixModel(in.Attempt). Returns the
+// agent result so the caller can check Completed.
 func (v *Verifier) SpawnFixAgent(in FixAgentInput) FixAgentResult {
-	signalPath := filepath.Join(v.cfg.RalphDir, ".signal_complete")
-	vars := make(map[string]string, len(in.Vars)+1)
-	for k, val := range in.Vars {
-		vars[k] = val
-	}
-	vars["{{SIGNAL_COMPLETE}}"] = signalPath
-
-	prompt := v.loadVerifyPrompt(in.Template, vars)
+	prompt := v.loadVerifyPrompt(in.Template, in.Vars)
 	desc := in.Description
 	if desc == "" {
 		desc = strings.TrimSuffix(in.Template, ".md")
@@ -594,14 +581,13 @@ func (v *Verifier) runFixAgent(ctx context.Context, description, prompt, workDir
 		RalphDir:     v.cfg.RalphDir,
 		Prompt:       prompt,
 		RawLog:       rawLogPath,
-		Signals:      v.cfg.Signals,
 		PollInterval: 2 * time.Second,
 		Timeouts:     v.cfg.Timeouts,
 		Model:        model,
 	})
 
-	if !result.SignalDetected {
-		v.logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Warn, Model: model}, "Fix agent exited without signal (%s)", description)
+	if !result.Completed {
+		v.logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Warn, Model: model}, "Fix agent exited without completing (%s)", description)
 	} else if result.Summary != "" {
 		v.logger.Emit(logging.Opts{Domain: logging.LLM, Model: model}, "Fix agent (%s): %s", description, result.Summary)
 	}

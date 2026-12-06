@@ -52,4 +52,4 @@ Not every sin demands a crusade. These rules temper judgment:
 - Three similar lines are better than a premature abstraction.
 - A helper used once is just indirection.
 - Splitting a 300-line file because it "might grow" is speculation, not refactoring.
-- If nothing meaningful stands out, signal completion without changes. No-op is a valid outcome.
+- If nothing meaningful stands out, finish without changes. No-op is a valid outcome.

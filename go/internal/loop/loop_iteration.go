@@ -65,8 +65,8 @@ type postSignalParams struct {
 
 // watchFeedbackCancel polls ralphDir for a feedback file and cancels the
 // returned context if one appears, mirroring the polling pattern in
-// claude.Runner.runOnSignalWithFeedbackWatch (which kills the agent process
-// on the same signal). Callers must invoke the returned cancel func — it
+// claude.Runner.runOnCompleteWithFeedbackWatch (which restarts the agent on
+// the same file). Callers must invoke the returned cancel func — it
 // stops the ticker and waits for the poller goroutine to exit.
 func (l *Loop) watchFeedbackCancel(ctx context.Context, ralphDir string) (context.Context, func()) {
 	if ralphDir == "" {
@@ -131,8 +131,8 @@ func (l *Loop) completeTask(ctx context.Context, p completeTaskParams) completeT
 	}
 
 	// NoCodeNeeded: agent confirmed investigation found no code changes
-	// required (already fixed, not a bug, etc.). The no_code_needed signal
-	// bypasses OnSignal (detected post-exit), so run the verify pipeline
+	// required (already fixed, not a bug, etc.). A no_code_needed outcome
+	// bypasses OnComplete, so run the verify pipeline
 	// here with the commit check skipped — tests and LLM verification
 	// still gate the close.
 	if p.result.NoCodeNeeded {
@@ -161,8 +161,8 @@ func (l *Loop) completeTask(ctx context.Context, p completeTaskParams) completeT
 			l.releaseClaimForRetry(p.taskID)
 			return completeTaskOut{action: signalRetry}
 		}
-	} else if !p.result.OnSignalUsed {
-		// If OnSignal was set, verification already passed in the runner.
+	} else if !p.result.OnCompleteUsed {
+		// If OnComplete was set, verification already passed in the runner.
 		// If not (legacy/test path), run verification here as fallback.
 		if passed, reason := l.verifyCompletion(ctx, p.headBefore); !passed {
 			l.logger.Emit(logging.Opts{Domain: logging.Test, Level: logging.Warn}, "Verification failed: %s", reason)
@@ -727,22 +727,22 @@ func (l *Loop) handleRunResult(ctx context.Context, result claude.Result, runErr
 		baseBranch := l.git.DetectDefaultBranch()
 		if l.git.LogOneline("origin/"+baseBranch, "HEAD") != "" {
 			if passed, _ := l.verifyCompletion(ctx, headBefore); passed {
-				l.logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Warn, Model: l.cfg.WorkingModel}, "Context limit (200K) exceeded but branch has verified commits — routing through ship pipeline")
+				l.logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Warn, Model: l.cfg.WorkingModel}, "Context window exceeded but branch has verified commits — routing through ship pipeline")
 				return actionCompactionShip
 			}
 		}
 		if l.appWideRecurrence(tasks.SkipCompaction) {
-			l.logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Error, Model: l.cfg.WorkingModel}, "Agent exceeded the context limit (200K) again — compaction already caused a skip this streak, halting instead of parking another task.")
+			l.logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Error, Model: l.cfg.WorkingModel}, "Agent exceeded the context window again — compaction already caused a skip this streak, halting instead of parking another task.")
 			l.haltAppWide(taskID, tasks.SkipCompaction, "")
 			return actionDone
 		}
 		if count := l.incrementCompactionParkCount(taskID); count >= l.maxCompactionParks() {
-			l.logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Error, Model: l.cfg.WorkingModel}, "Agent exceeded the context limit (200K) %d time(s) — task too big. Skipping task.", count)
+			l.logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Error, Model: l.cfg.WorkingModel}, "Agent exceeded the context window %d time(s) — task too big. Skipping task.", count)
 			l.skipTask(taskID, tasks.SkipCompaction, "")
 			l.recordSkipStreak(tasks.SkipCompaction)
 			return actionSkip
 		}
-		l.logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Warn, Model: l.cfg.WorkingModel}, "Agent exceeded the context limit (200K) — retrying (below park cap)")
+		l.logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Warn, Model: l.cfg.WorkingModel}, "Agent exceeded the context window — retrying (below park cap)")
 		l.releaseClaimForRetry(taskID)
 		return actionRetry
 	}

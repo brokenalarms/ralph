@@ -695,8 +695,8 @@ func TestAgentModelEscalation(t *testing.T) {
 
 func stubResult(signal bool, summary string) claude.Result {
 	return claude.Result{
-		SignalDetected: signal,
-		Summary:        summary,
+		Completed: signal,
+		Summary:   summary,
 	}
 }
 
@@ -830,7 +830,7 @@ func TestFixModelSameAcrossAttempts(t *testing.T) {
 		PromptsDir: promptsDir,
 	}, logging.New(nil), verifier.RunnerFactoryFunc(func() verifier.Runner {
 		return &stubRunner{
-			result: claude.Result{SignalDetected: true},
+			result: claude.Result{Completed: true},
 			onRunCfg: func(cfg claude.RunConfig) {
 				capturedModels = append(capturedModels, cfg.Model)
 			},
@@ -874,7 +874,7 @@ func TestFixModelDefaultOpusFromFirstAttempt(t *testing.T) {
 		RalphDir: ralphDir,
 	}, logging.New(nil), verifier.RunnerFactoryFunc(func() verifier.Runner {
 		return &stubRunner{
-			result: claude.Result{SignalDetected: true},
+			result: claude.Result{Completed: true},
 			onRunCfg: func(cfg claude.RunConfig) {
 				capturedModels = append(capturedModels, cfg.Model)
 			},

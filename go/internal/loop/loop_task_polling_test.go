@@ -223,7 +223,7 @@ func TestProcessRunOutcome_NoTaskCountInIterationLog(t *testing.T) {
 	})
 
 	elapsed := 7*time.Minute + 58*time.Second
-	result := claude.Result{SignalDetected: true}
+	result := claude.Result{Completed: true}
 	analysisResult := analyzer.Result{Action: analyzer.Continue}
 	l.processRunOutcome(result, elapsed, 3, iterationPrompt{}, "ralph-abc", "next-task", analysisResult, "")
 
@@ -287,7 +287,7 @@ func TestLoop_IterationBannerCountsTasksCompletedEarlierInRun(t *testing.T) {
 			backend.NextTask = "second task"
 			backend.NextID = "ralph-bn02"
 		},
-		result: claude.Result{SignalDetected: true},
+		result: claude.Result{Completed: true},
 	}
 
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})

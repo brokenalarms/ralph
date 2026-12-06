@@ -43,7 +43,7 @@ func TestLoop_OrchestratorClosesTaskAfterSignal(t *testing.T) {
 			backend.Remaining = 0
 			backend.Unlock()
 		},
-		result: claude.Result{SignalDetected: true},
+		result: claude.Result{Completed: true},
 	}
 
 	gm := git.NewStub(git.StubRepoConfig{
@@ -122,7 +122,7 @@ func TestLoop_CloseReasonIncludesPRNumber(t *testing.T) {
 			backend.Remaining = 0
 			backend.Unlock()
 		},
-		result: claude.Result{SignalDetected: true},
+		result: claude.Result{Completed: true},
 	}
 	cfg := Config{
 		Dirs: workctx.WorkContext{
@@ -161,7 +161,7 @@ func TestLoop_CloseReasonIncludesPRNumber(t *testing.T) {
 	}
 }
 
-// Verifies that when the agent signals .signal_no_code_needed (NoCodeNeeded=true),
+// Verifies that when the agent returns a no_code_needed outcome (NoCodeNeeded=true),
 // the task goes through the verification pipeline (tests + LLM verify with
 // commit check skipped) before being closed. The LLM verifier receives the
 // agent's claim and reads the codebase to confirm acceptance criteria are met.
@@ -186,9 +186,9 @@ func TestLoop_NoCodeNeeded_ClosesTaskWithoutCommits(t *testing.T) {
 
 	runner := &stubRunner{
 		result: claude.Result{
-			SignalDetected: true,
-			NoCodeNeeded:   true,
-			Summary:        "bug already fixed in main — 8 tests pass",
+			Completed:    true,
+			NoCodeNeeded: true,
+			Summary:      "bug already fixed in main — 8 tests pass",
 		},
 	}
 
@@ -252,7 +252,7 @@ func TestLoop_NoCloseOnVerificationFailure(t *testing.T) {
 	}
 
 	runner := &stubRunner{
-		result: claude.Result{SignalDetected: true},
+		result: claude.Result{Completed: true},
 	}
 
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})
@@ -268,13 +268,13 @@ func TestLoop_NoCloseOnVerificationFailure(t *testing.T) {
 	}
 	logger := logging.New(nil)
 	l := New(cfg, Modules{
-		State:       st,
-		Git:         gm,
-		TaskBackend: backend,
-		Logger:      logger,
-		Verifier:    newTestVerifier(t, cfg, logger),
+		State:        st,
+		Git:          gm,
+		TaskBackend:  backend,
+		Logger:       logger,
+		Verifier:     newTestVerifier(t, cfg, logger),
 		Connectivity: onlineStubConnectivity(),
-		VerifyHook: &stubVerifyHook{passed: false, reason: "no commits"},
+		VerifyHook:   &stubVerifyHook{passed: false, reason: "no commits"},
 	})
 
 	l.runner = runner
@@ -319,11 +319,11 @@ func TestLoop_RecordsAttemptAfterIteration(t *testing.T) {
 	}
 	logger := logging.New(nil)
 	l := New(cfg, Modules{
-		State:       st,
-		Git:         gm,
-		TaskBackend: backend,
-		Logger:      logger,
-		Verifier:    newTestVerifier(t, cfg, logger),
+		State:        st,
+		Git:          gm,
+		TaskBackend:  backend,
+		Logger:       logger,
+		Verifier:     newTestVerifier(t, cfg, logger),
 		Connectivity: onlineStubConnectivity(),
 	})
 
@@ -368,11 +368,11 @@ func TestLoop_RecordsAttemptOnIdleTimeout(t *testing.T) {
 	}
 	logger := logging.New(nil)
 	l := New(cfg, Modules{
-		State:       st,
-		Git:         gm,
-		TaskBackend: backend,
-		Logger:      logger,
-		Verifier:    newTestVerifier(t, cfg, logger),
+		State:        st,
+		Git:          gm,
+		TaskBackend:  backend,
+		Logger:       logger,
+		Verifier:     newTestVerifier(t, cfg, logger),
 		Connectivity: onlineStubConnectivity(),
 	})
 
@@ -464,11 +464,11 @@ func TestLoop_ClearsAttemptsOnSignalCompletion(t *testing.T) {
 	}
 	logger := logging.New(nil)
 	l := New(cfg, Modules{
-		State:       st,
-		Git:         gm,
-		TaskBackend: backend,
-		Logger:      logger,
-		Verifier:    newTestVerifier(t, cfg, logger),
+		State:        st,
+		Git:          gm,
+		TaskBackend:  backend,
+		Logger:       logger,
+		Verifier:     newTestVerifier(t, cfg, logger),
 		Connectivity: onlineStubConnectivity(),
 	})
 
@@ -477,7 +477,7 @@ func TestLoop_ClearsAttemptsOnSignalCompletion(t *testing.T) {
 	l.taskAttempts = append(l.taskAttempts, AttemptEvent{Summary: "first try failed", Analysis: "continue"})
 
 	l.runner = &stubRunner{
-		result: claude.Result{SignalDetected: true, Summary: "task completed"},
+		result: claude.Result{Completed: true, Summary: "task completed"},
 	}
 
 	_ = l.Run(context.Background())
@@ -672,7 +672,7 @@ func TestLoop_RecordsCompletedTasks(t *testing.T) {
 				backend.Unlock()
 			}
 		},
-		result: claude.Result{SignalDetected: true},
+		result: claude.Result{Completed: true},
 	}
 
 	gm := git.NewStub(git.StubRepoConfig{
@@ -691,11 +691,11 @@ func TestLoop_RecordsCompletedTasks(t *testing.T) {
 	}
 	logger := logging.New(nil)
 	l := New(cfg, Modules{
-		State:       st,
-		Git:         gm,
-		TaskBackend: backend,
-		Logger:      logger,
-		Verifier:    newTestVerifier(t, cfg, logger),
+		State:        st,
+		Git:          gm,
+		TaskBackend:  backend,
+		Logger:       logger,
+		Verifier:     newTestVerifier(t, cfg, logger),
 		Connectivity: onlineStubConnectivity(),
 	})
 	l.runner = runner
@@ -750,11 +750,11 @@ func TestLoop_ClearsCompletedTasksOnStart(t *testing.T) {
 	}
 	logger := logging.New(nil)
 	l := New(cfg, Modules{
-		State:       st,
-		Git:         gm,
-		TaskBackend: backend,
-		Logger:      logger,
-		Verifier:    newTestVerifier(t, cfg, logger),
+		State:        st,
+		Git:          gm,
+		TaskBackend:  backend,
+		Logger:       logger,
+		Verifier:     newTestVerifier(t, cfg, logger),
 		Connectivity: onlineStubConnectivity(),
 	})
 
@@ -791,7 +791,7 @@ func TestLoop_RecordsCompletedTaskTitle_WhenNoID(t *testing.T) {
 			backend.Remaining = 0
 			backend.Unlock()
 		},
-		result: claude.Result{SignalDetected: true},
+		result: claude.Result{Completed: true},
 	}
 
 	gm := git.NewStub(git.StubRepoConfig{
@@ -810,11 +810,11 @@ func TestLoop_RecordsCompletedTaskTitle_WhenNoID(t *testing.T) {
 	}
 	logger := logging.New(nil)
 	l := New(cfg, Modules{
-		State:       st,
-		Git:         gm,
-		TaskBackend: backend,
-		Logger:      logger,
-		Verifier:    newTestVerifier(t, cfg, logger),
+		State:        st,
+		Git:          gm,
+		TaskBackend:  backend,
+		Logger:       logger,
+		Verifier:     newTestVerifier(t, cfg, logger),
 		Connectivity: onlineStubConnectivity(),
 	})
 	l.runner = runner
@@ -861,7 +861,7 @@ func TestLoop_SessionTasksRecordsCompletedWork(t *testing.T) {
 			backend.Remaining = 0
 			backend.Unlock()
 		},
-		result: claude.Result{SignalDetected: true, Summary: "added session summary before evolve"},
+		result: claude.Result{Completed: true, Summary: "added session summary before evolve"},
 	}
 
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})
@@ -877,13 +877,13 @@ func TestLoop_SessionTasksRecordsCompletedWork(t *testing.T) {
 	}
 	logger := logging.New(nil)
 	l := New(cfg, Modules{
-		State:       st,
-		Git:         gm,
-		TaskBackend: backend,
-		Logger:      logger,
-		Verifier:    newTestVerifier(t, cfg, logger),
+		State:        st,
+		Git:          gm,
+		TaskBackend:  backend,
+		Logger:       logger,
+		Verifier:     newTestVerifier(t, cfg, logger),
 		Connectivity: onlineStubConnectivity(),
-		VerifyHook: passingVerifyHook(),
+		VerifyHook:   passingVerifyHook(),
 	})
 	l.runner = runner
 
@@ -921,7 +921,7 @@ func TestLoop_SessionTasksEmptyOnVerificationFailure(t *testing.T) {
 	}
 
 	runner := &stubRunner{
-		result: claude.Result{SignalDetected: true, Summary: "tried to fix it"},
+		result: claude.Result{Completed: true, Summary: "tried to fix it"},
 	}
 
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})
@@ -937,13 +937,13 @@ func TestLoop_SessionTasksEmptyOnVerificationFailure(t *testing.T) {
 	}
 	logger := logging.New(nil)
 	l := New(cfg, Modules{
-		State:       st,
-		Git:         gm,
-		TaskBackend: backend,
-		Logger:      logger,
-		Verifier:    newTestVerifier(t, cfg, logger),
+		State:        st,
+		Git:          gm,
+		TaskBackend:  backend,
+		Logger:       logger,
+		Verifier:     newTestVerifier(t, cfg, logger),
 		Connectivity: onlineStubConnectivity(),
-		VerifyHook: &stubVerifyHook{passed: false, reason: "tests failed"},
+		VerifyHook:   &stubVerifyHook{passed: false, reason: "tests failed"},
 	})
 	l.runner = runner
 
@@ -990,7 +990,7 @@ func TestLoop_PersistsCompletedTaskToState(t *testing.T) {
 			backend.Remaining = 0
 			backend.Unlock()
 		},
-		result: claude.Result{SignalDetected: true},
+		result: claude.Result{Completed: true},
 	}
 	cfg := Config{
 		Dirs: workctx.WorkContext{
@@ -1055,11 +1055,11 @@ func TestLoop_CompletedTasksPersistAcrossRestarts(t *testing.T) {
 	}
 	logger := logging.New(nil)
 	l := New(cfg, Modules{
-		State:       st,
-		Git:         gm,
-		TaskBackend: backend,
-		Logger:      logger,
-		Verifier:    newTestVerifier(t, cfg, logger),
+		State:        st,
+		Git:          gm,
+		TaskBackend:  backend,
+		Logger:       logger,
+		Verifier:     newTestVerifier(t, cfg, logger),
 		Connectivity: onlineStubConnectivity(),
 	})
 

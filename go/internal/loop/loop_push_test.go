@@ -90,7 +90,7 @@ func TestLoop_PushAndCreatePROnSignal(t *testing.T) {
 				backend.Unlock()
 			}
 		},
-		result: claude.Result{SignalDetected: true},
+		result: claude.Result{Completed: true},
 	}
 	cfg := Config{
 		Dirs: workctx.WorkContext{
@@ -152,7 +152,7 @@ func TestLoop_NoPushPRWithoutSignal(t *testing.T) {
 	}
 
 	runner := &stubRunner{
-		result: claude.Result{SignalDetected: false},
+		result: claude.Result{Completed: false},
 	}
 
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})
@@ -237,7 +237,7 @@ func TestLoop_Ship_PushFailed_SkipsTask(t *testing.T) {
 
 	l.runner = &stubRunner{
 		onRun:  func() { gm.CommitAll("simulated agent commit") },
-		result: claude.Result{SignalDetected: true, OnSignalUsed: true},
+		result: claude.Result{Completed: true, OnCompleteUsed: true},
 	}
 
 	_ = l.Run(context.Background())
@@ -316,7 +316,7 @@ func TestLoop_PushCalledAfterSignal(t *testing.T) {
 
 	l.runner = &stubRunner{
 		onRun:  func() { gm.CommitAll("simulated commit") },
-		result: claude.Result{SignalDetected: true, OnSignalUsed: true},
+		result: claude.Result{Completed: true, OnCompleteUsed: true},
 	}
 
 	l.Run(context.Background())

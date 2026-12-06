@@ -118,7 +118,7 @@ func TestFinalizePR_UnclassifiedShipFailure_LeavesBeadOpen(t *testing.T) {
 	})
 
 	p := completeTaskParams{
-		result:     claude.Result{SignalDetected: true, OnSignalUsed: true},
+		result:     claude.Result{Completed: true, OnCompleteUsed: true},
 		headBefore: "before-sha",
 		workDir:    dir,
 		taskID:     "ralph-unclassified",

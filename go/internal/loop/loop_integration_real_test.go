@@ -231,7 +231,7 @@ func TestIntegrationReal_HappyPath_SignalVerifyPushMergeClose(t *testing.T) {
 			backend.Remaining = 0
 			backend.Unlock()
 		},
-		result: claude.Result{SignalDetected: true, Summary: "done"},
+		result: claude.Result{Completed: true, Summary: "done"},
 	}
 
 	l := New(cfg, Modules{
@@ -331,7 +331,7 @@ func TestIntegrationReal_PushSucceededPRCreationFailed_SkipsAndPreservesBranch(t
 			backend.Remaining = 0
 			backend.Unlock()
 		},
-		result: claude.Result{SignalDetected: true, Summary: "done"},
+		result: claude.Result{Completed: true, Summary: "done"},
 	}
 
 	l := New(cfg, Modules{
@@ -466,7 +466,7 @@ func TestIntegrationReal_PriorIterationCommit_SignalOnRetry_ShipsAndCloses(t *te
 			backend.Remaining = 0
 			backend.Unlock()
 		},
-		result: claude.Result{SignalDetected: true, Summary: "prior work is the fix"},
+		result: claude.Result{Completed: true, Summary: "prior work is the fix"},
 	}
 
 	l := New(cfg, Modules{
@@ -616,7 +616,7 @@ func TestIntegrationReal_TwoTasksCompleteSequentially(t *testing.T) {
 			}
 			backend.Unlock()
 		},
-		result: claude.Result{SignalDetected: true},
+		result: claude.Result{Completed: true},
 	}
 
 	l := New(cfg, Modules{
@@ -775,7 +775,7 @@ func TestIntegrationReal_StackedPRSkipsMergeButCloses(t *testing.T) {
 			backend.Remaining = 0
 			backend.Unlock()
 		},
-		result: claude.Result{SignalDetected: true},
+		result: claude.Result{Completed: true},
 	}
 
 	l := New(cfg, Modules{
@@ -881,7 +881,7 @@ func TestIntegrationReal_LifecycleOrdering_BranchRenameAndReviewers(t *testing.T
 			backend.Remaining = 0
 			backend.Unlock()
 		},
-		result: claude.Result{SignalDetected: true},
+		result: claude.Result{Completed: true},
 	}
 
 	l := New(cfg, Modules{
@@ -930,7 +930,7 @@ func TestIntegrationReal_CIFailureTriggersFixAgent(t *testing.T) {
 	promptsDir := filepath.Join(setup.projectDir, "prompts")
 	createPromptTemplatesIn(t, promptsDir)
 	os.WriteFile(filepath.Join(promptsDir, "verify-ci.md"),
-		[]byte("fix CI: {{TASK_TITLE}} {{FAILED_CHECKS}} {{CI_LOG}} {{SIGNAL_COMPLETE}}"),
+		[]byte("fix CI: {{TASK_TITLE}} {{FAILED_CHECKS}} {{CI_LOG}}"),
 		0o644)
 
 	backend := &testutil.TrackingBackend{
@@ -1010,7 +1010,7 @@ func TestIntegrationReal_CIFailureTriggersFixAgent(t *testing.T) {
 			backend.Remaining = 0
 			backend.Unlock()
 		},
-		result: claude.Result{SignalDetected: true},
+		result: claude.Result{Completed: true},
 	}
 
 	l := New(cfg, Modules{
@@ -1021,7 +1021,7 @@ func TestIntegrationReal_CIFailureTriggersFixAgent(t *testing.T) {
 		Verifier: newTestVerifier(t, cfg, logger, verifierTestStubs{
 			newRunner: func() verifier.Runner {
 				fixAgentInvocations++
-				return &stubRunner{result: claude.Result{SignalDetected: true, Summary: "attempted"}}
+				return &stubRunner{result: claude.Result{Completed: true, Summary: "attempted"}}
 			},
 		}),
 		Connectivity: onlineStubConnectivity(),
@@ -1051,7 +1051,7 @@ func TestIntegrationReal_CIStepTimeout_RetriggersBeforeFixAgent(t *testing.T) {
 	promptsDir := filepath.Join(setup.projectDir, "prompts")
 	createPromptTemplatesIn(t, promptsDir)
 	os.WriteFile(filepath.Join(promptsDir, "verify-ci.md"),
-		[]byte("fix CI: {{TASK_TITLE}} {{FAILED_CHECKS}} {{CI_LOG}} {{SIGNAL_COMPLETE}}"),
+		[]byte("fix CI: {{TASK_TITLE}} {{FAILED_CHECKS}} {{CI_LOG}}"),
 		0o644)
 
 	backend := &testutil.TrackingBackend{
@@ -1128,7 +1128,7 @@ func TestIntegrationReal_CIStepTimeout_RetriggersBeforeFixAgent(t *testing.T) {
 			backend.Remaining = 0
 			backend.Unlock()
 		},
-		result: claude.Result{SignalDetected: true},
+		result: claude.Result{Completed: true},
 	}
 
 	fixAgentInvocations := 0
@@ -1144,7 +1144,7 @@ func TestIntegrationReal_CIStepTimeout_RetriggersBeforeFixAgent(t *testing.T) {
 				if fixAgentInvocations == 1 {
 					retriggeredBeforeFixAgent = strings.Contains(gitLog(t, workDir), "trigger CI re-run")
 				}
-				return &stubRunner{result: claude.Result{SignalDetected: true, Summary: "attempted"}}
+				return &stubRunner{result: claude.Result{Completed: true, Summary: "attempted"}}
 			},
 		}),
 		Connectivity: onlineStubConnectivity(),
@@ -1242,7 +1242,7 @@ func TestIntegrationReal_MergeConflictThenRetrySucceeds(t *testing.T) {
 			backend.Remaining = 0
 			backend.Unlock()
 		},
-		result: claude.Result{SignalDetected: true},
+		result: claude.Result{Completed: true},
 	}
 
 	l := New(cfg, Modules{
@@ -1977,7 +1977,7 @@ func TestIntegrationReal_WorktreeScopedToTask_TeardownAfterMerge(t *testing.T) {
 			}
 			backend.Unlock()
 		},
-		result: claude.Result{SignalDetected: true, Summary: "done"},
+		result: claude.Result{Completed: true, Summary: "done"},
 	}
 
 	l := New(cfg, Modules{
@@ -2087,7 +2087,7 @@ func TestIntegrationReal_WorktreePreservedOnInterrupt(t *testing.T) {
 		onRun: func() {
 			cancel()
 		},
-		result: claude.Result{SignalDetected: false},
+		result: claude.Result{Completed: false},
 	}
 
 	l := New(cfg, Modules{

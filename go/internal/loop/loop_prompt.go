@@ -41,7 +41,7 @@ func (l *Loop) buildTaskPrompt(nextTask, taskID string) string {
 
 // buildPrompt assembles the full prompt for the agent from the task prompt,
 // attempt history, test status, and tasks context fetched from the backend.
-// Reads l.taskBackend, l.cfg.Dirs.*, l.cfg.PlanFile, and l.signals via
+// Reads l.taskBackend, l.cfg.Dirs.*, and l.cfg.PlanFile via
 // the receiver.
 func (l *Loop) buildPrompt(taskPrompt, attemptHistory, testStatus string) (string, error) {
 	tasksContext, err := l.taskBackend.ProjectContext()
@@ -50,20 +50,16 @@ func (l *Loop) buildPrompt(taskPrompt, attemptHistory, testStatus string) (strin
 	}
 
 	result, err := prompt.BuildPrompt(prompt.Vars{
-		PromptsDir:        l.cfg.Dirs.PromptsDir,
-		ProjectDir:        l.cfg.Dirs.ProjectDir,
-		WorkDir:           l.git.GetWorkDir(),
-		RalphDir:          l.cfg.Dirs.RalphDir,
-		PlanFile:          l.cfg.PlanFile,
-		SignalToken:       l.signals.Complete,
-		CurrentTaskToken:  l.signals.CurrentTask,
-		AllCompleteToken:  l.signals.AllComplete,
-		NoCodeNeededToken: l.signals.NoCodeNeeded,
-		TaskPrompt:        taskPrompt,
-		AttemptHistory:    attemptHistory,
-		TestStatus:        testStatus,
-		TasksContext:      tasksContext,
-		TaskBackend:       prompt.BackendBD,
+		PromptsDir:     l.cfg.Dirs.PromptsDir,
+		ProjectDir:     l.cfg.Dirs.ProjectDir,
+		WorkDir:        l.git.GetWorkDir(),
+		RalphDir:       l.cfg.Dirs.RalphDir,
+		PlanFile:       l.cfg.PlanFile,
+		TaskPrompt:     taskPrompt,
+		AttemptHistory: attemptHistory,
+		TestStatus:     testStatus,
+		TasksContext:   tasksContext,
+		TaskBackend:    prompt.BackendBD,
 	})
 	if err != nil {
 		return "", err

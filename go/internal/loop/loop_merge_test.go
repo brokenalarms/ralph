@@ -69,7 +69,7 @@ func TestLoop_AutoMergeFiresPerTask(t *testing.T) {
 				backend.Remaining = 0
 			}
 		},
-		result: claude.Result{SignalDetected: true},
+		result: claude.Result{Completed: true},
 	}
 	cfg := Config{
 		Dirs: workctx.WorkContext{
@@ -157,7 +157,7 @@ func TestLoop_PostMergeRenamesCycleFull(t *testing.T) {
 				backend.Unlock()
 			}
 		},
-		result: claude.Result{SignalDetected: true},
+		result: claude.Result{Completed: true},
 	}
 	cfg := Config{
 		Dirs: workctx.WorkContext{

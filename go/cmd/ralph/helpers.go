@@ -141,7 +141,7 @@ func killChildProcesses() {
 }
 
 func clearSignalFiles(ralphDir string) {
-	for _, f := range []string{".signal_complete", ".signal_current_task", ".signal_all_complete", ".signal_no_code_needed", ".stream-task", "stop"} {
+	for _, f := range []string{".stream-task", "stop"} {
 		os.Remove(filepath.Join(ralphDir, f))
 	}
 }

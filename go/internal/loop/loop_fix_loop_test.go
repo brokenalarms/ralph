@@ -59,7 +59,7 @@ func newFixLoopTestLoop(t *testing.T, gitCfg git.StubRepoConfig, spawnCount *int
 		Verifier: newTestVerifier(t, cfg, logger, verifierTestStubs{
 			newRunner: func() verifier.Runner {
 				*spawnCount++
-				return &stubRunner{result: claude.Result{SignalDetected: true}}
+				return &stubRunner{result: claude.Result{Completed: true}}
 			},
 		}),
 	})

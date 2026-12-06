@@ -240,7 +240,7 @@ func TestLoop_WaitResumeOnNewTasks(t *testing.T) {
 			backend.Completed++
 			backend.Unlock()
 		},
-		result: claude.Result{SignalDetected: true},
+		result: claude.Result{Completed: true},
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -492,7 +492,7 @@ func TestLoop_LifecycleStates(t *testing.T) {
 			backend.Remaining = 0
 			backend.Unlock()
 		},
-		result: claude.Result{SignalDetected: true, Summary: "done"},
+		result: claude.Result{Completed: true, Summary: "done"},
 	}
 
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})
@@ -559,7 +559,7 @@ func TestLoop_LifecycleStates_NoVerifiedOnFailure(t *testing.T) {
 	}
 
 	runner := &stubRunner{
-		result: claude.Result{SignalDetected: true, Summary: "done"},
+		result: claude.Result{Completed: true, Summary: "done"},
 	}
 
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})
@@ -632,7 +632,7 @@ func TestLoop_CtrlC_SetsPhaseInterrupted(t *testing.T) {
 		onRun: func() {
 			cancel()
 		},
-		result: claude.Result{SignalDetected: true, Summary: "done"},
+		result: claude.Result{Completed: true, Summary: "done"},
 	}
 
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})
@@ -726,7 +726,7 @@ func TestLoop_OnIterationStartCalledEachIteration(t *testing.T) {
 			}
 			backend.Unlock()
 		},
-		result: claude.Result{SignalDetected: true},
+		result: claude.Result{Completed: true},
 	}
 
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})
@@ -847,7 +847,7 @@ func TestLoop_SignalRetry_ReleasesClaimBeforeNextSelection(t *testing.T) {
 	}
 
 	runner := &stubRunner{
-		result: claude.Result{SignalDetected: true, Summary: "done"},
+		result: claude.Result{Completed: true, Summary: "done"},
 	}
 
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir})
@@ -976,7 +976,7 @@ func TestLoop_EvolveRestart_ReleasedClaimResumesWithoutHalt(t *testing.T) {
 				backend.Completed = 1
 				backend.Unlock()
 			},
-			result: claude.Result{SignalDetected: true, Summary: "done"},
+			result: claude.Result{Completed: true, Summary: "done"},
 		},
 		VerifyHook: passingVerifyHook(),
 	})
