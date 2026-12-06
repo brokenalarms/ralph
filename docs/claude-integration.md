@@ -85,9 +85,11 @@ Nothing is left open; each decision below is implemented by the bead named.
   Escalation gives a stronger second opinion when haiku rejects. Overridable
   in `.ralph/config.toml`. — ralph-tfnk
 - **Bead sizing no longer rests on context compaction.** With a
-  1,000,000-token window, overflow is rarely the limit. A bead is one concern
-  that lands as one reviewable PR, because verifier accuracy and cost degrade
-  as the diff and session grow. — ralph-ipt3
+  1,000,000-token window, overflow is rarely the limit. Every bead pays a
+  fixed cost (cold agent context, verifier pass, PR, CI, merge), so edits to
+  the same files serving one goal are grouped into one bead; the upper bound
+  is what one verifier pass can check against every criterion, and beads split
+  only along real seams. — ralph-ipt3
 - **Splitting and creating owned beads never need permission; the release
   gate is the only confirmation.** The prompt said both "split at your own
   discretion" and "always get user confirmation first"; the first wins.

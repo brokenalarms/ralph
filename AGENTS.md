@@ -23,7 +23,7 @@
 
 # Beads / bd
 - We use `bd` as the sole task backend for dependency management and issue tracking.
-- Never hardcode bd commands in prompts. All bd knowledge comes from `bd prime` — the agent learns the workflow at runtime. Prompts refer to tasks generically and let `bd prime` teach the specifics.
+- bd's command reference comes from `bd prime`, which `bd init` wires into each project. Prompts do not restate bd's commands; the task-manager prompt documents only how ralph uses bd (ownership, release, model metadata). Iteration, fix and verifier agents never run bd — the orchestrator owns every bead operation and feeds them the task context.
 - **Hard invariant**: `.beads` is the project's permanent task history and must never be deleted, cleared, or force-reinitialized. Only `.ralph` state is ephemeral.
 
 # Testing

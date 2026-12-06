@@ -602,11 +602,13 @@ func TestPoll_ActivityResetsIdleTimer(t *testing.T) {
 		}
 	}()
 
-	// Keep the activity alive well past the 200ms idle timeout before completing,
-	// proving the idle timer was reset by activity rather than firing.
+	// Keep the activity alive well past the idle timeout before completing,
+	// proving the idle timer was reset by activity rather than firing. The
+	// idle window is 20x the write cadence so a loaded machine's scheduling
+	// delays cannot open a gap long enough to fire it.
 	go func() {
 		start := time.Now()
-		waitElapsed(t, start, 400*time.Millisecond, "activity to outlast idle timeout")
+		waitElapsed(t, start, 1500*time.Millisecond, "activity to outlast idle timeout")
 		finishAgent(rawLog)
 		close(stop)
 	}()
@@ -617,7 +619,7 @@ func TestPoll_ActivityResetsIdleTimer(t *testing.T) {
 		Prompt:       "echo test",
 		RawLog:       rawLog,
 		PollInterval: 50 * time.Millisecond,
-		Timeouts:     Timeouts{Idle: 200 * time.Millisecond},
+		Timeouts:     Timeouts{Idle: time.Second},
 	}
 
 	result := runWithCommand(t, &runner, cfg, "sh", releasableAgentArgs(rawLog)...)
@@ -923,7 +925,11 @@ func TestRun_IdleTimeoutWithThrottleEvidenceReclassifiesAsRateLimited(t *testing
 	runner := &Runner{
 		Logger: log,
 		CmdFactory: func(cfg RunConfig, raw *os.File) *exec.Cmd {
-			cmd := exec.Command("sh", "-c", `echo "You've hit your limit - resets 12am"; sleep 5`)
+			// Written before the process starts so the evidence is on disk no
+			// matter how long a loaded machine takes to spawn the shell; an
+			// echo from inside the shell could land after the idle kill.
+			fmt.Fprintln(raw, "You've hit your limit - resets 12am")
+			cmd := exec.Command("sleep", "5")
 			cmd.Dir = cfg.WorkDir
 			cmd.Stdout = raw
 			cmd.Stderr = raw
@@ -2636,12 +2642,14 @@ func TestPoll_WorkingHeartbeatDuringHiddenToolActivity(t *testing.T) {
 	log := &testLogger{}
 	runner := Runner{Logger: log}
 
-	// Emit a verbose-only tool line every 40ms for longer than the 100ms
+	// Emit a verbose-only tool line every 40ms for well over the 500ms
 	// heartbeat interval. Every line is real raw-log activity, but none of it
-	// reaches loop.log in non-verbose mode.
+	// reaches loop.log in non-verbose mode. The interval is ~12x the write
+	// cadence so scheduling delays on a loaded machine cannot open a gap long
+	// enough to read as idle.
 	go func() {
 		start := time.Now()
-		for i := 0; time.Since(start) < 300*time.Millisecond; i++ {
+		for i := 0; time.Since(start) < 1500*time.Millisecond; i++ {
 			waitElapsed(t, time.Now(), 40*time.Millisecond, "hidden tool cadence")
 			f, _ := os.OpenFile(rawLog, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 			fmt.Fprintln(f, `{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Grep","input":{"pattern":"scanNewLines"}}]}}`)
@@ -2656,7 +2664,7 @@ func TestPoll_WorkingHeartbeatDuringHiddenToolActivity(t *testing.T) {
 		Prompt:       "echo test",
 		RawLog:       rawLog,
 		PollInterval: 50 * time.Millisecond,
-		Timeouts:     Timeouts{Heartbeat: 100 * time.Millisecond},
+		Timeouts:     Timeouts{Heartbeat: 500 * time.Millisecond},
 	}
 
 	runWithCommand(t, &runner, cfg, "sh", releasableAgentArgs(rawLog)...)

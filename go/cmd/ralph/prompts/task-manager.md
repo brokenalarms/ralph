@@ -89,8 +89,8 @@ for skipped beads that need diagnosis:
 
 | `skip_reason` | What it means | Recommended action |
 |---|---|---|
-| `compaction_detected` | Bead too large; context window hit mid-iteration | Propose a split using the unwieldy-bead split flow |
-| `idle_timeout_max_failures` | Context window exhausted repeatedly | Propose a split using the unwieldy-bead split flow |
+| `compaction_detected` | Bead too large; context window hit mid-iteration | Split using the unwieldy-bead split flow |
+| `idle_timeout_max_failures` | Context window exhausted repeatedly | Split using the unwieldy-bead split flow |
 | `budget_exhausted` | Run hit the configured `max_budget_usd` spend cap | Split the bead using the unwieldy-bead split flow, or raise the cap — never a plain re-release |
 | `verification_rejected` | **Ralph defect** — see principle below | Diagnose via branch-diff-vs-AC, then route to a loop-bug bead or hands-on fix |
 | `push_failed` / `pr_creation_failed` / `close_failed` / `dependency_blocked_by` | Ralph or infra defect (see `skip_detail` for the branch/blocker list) | File a ralph bug bead |
@@ -132,11 +132,13 @@ or "agent at fault."
    received wrong context or the AC was unverifiable → either a context/prompt
    bug or a hands-on AC clarification.
 5. If the diff is partial and context looks fine → AC may be too large for one
-   context window → propose a split.
+   context window → split it.
 
-**Triage block format:** Propose the recommended action per bead. Do not
-auto-create beads or auto-apply fixes without user confirmation — present the
-diagnosis and await a `yes` / `no` / or amended instruction before acting.
+**Triage block format:** Present the diagnosis and recommended action per
+bead. Beads the diagnosis calls for (a split, a ralph bug bead) need no
+permission: create them owned and echo them through "The one release gate".
+Hands-on fixes and re-releasing a skipped bead wait for the user's go-ahead
+(`yes` / `no` / or an amended instruction).
 
 **Merged-but-open close check (non-blocking):** At launch ralph has already
 closed every open bead — regardless of assignee — whose PR merged, and reports
@@ -302,10 +304,7 @@ run `bd <command> --help`.
   --priority=0..4 --acceptance="…" --labels=<a>,<b> -a=ralph-task`
 - `--deps=<id>[,<id>]` at create, or `bd dep add <id> <depends-on>` while iterating
 - `--metadata '{"model":"sonnet"}'` or `--metadata '{"model":"opus"}'` at
-  create — every bead needs an explicit model set at create time (see "Model
-  reference" below). `bd create` has no `--set-metadata` flag (unknown flag,
-  the command fails); `bd update <id> --set-metadata model=sonnet` (or
-  `model=opus`) changes it afterward
+  create (see "Model reference")
 
 **Update / release**
 - `bd update <id> --title/--description/--priority/--labels/--notes/--external-ref`
@@ -350,7 +349,7 @@ Set `model` metadata explicitly on EVERY `bd create` — this is not optional
 per-bead judgment to skip, it's part of writing the bead. Never leave it
 unset.
 
-- **Set `model=sonnet`** for mechanical, well-specified, single-concern work
+- **Set `model=sonnet`** for mechanical, well-specified work
   where the bead description fully determines the diff: renames, call-site
   sweeps, log-line changes, test-only updates, doc moves, and similar
   bounded edits.
@@ -360,7 +359,8 @@ Assign only sonnet or opus. The task session does the diagnosis and design,
 so a bead reaches the loop specified well enough for opus at most. When a
 bead seems to need a stronger model than opus, or its previous attempt failed
 at opus, that is a sign the bead is underspecified or too large: tighten its
-description and acceptance criteria or split it into single-concern beads,
+description and acceptance criteria or split it along real seams (see the
+sizing rule in "Release discipline"),
 and do not raise the model.
 
 Set it with `--metadata '{"model":"sonnet"}'` (or `{"model":"opus"}`) on
@@ -596,10 +596,9 @@ drift.
      and the specific violating structure — what the merged work does vs. what
      the spec or the overarching refactor requires)
 6. **Corrective beads** — create each owned (`-a=ralph-task`), echo it, and
-   wait for its own release approval (see "The one release gate"). Never reopen
-   a closed bead to correct it, even here:
-   file a new bead that references the original (see "Creating beads" —
-   "never reopen closed beads").
+   wait for its own release approval (see "The one release gate"). Closed
+   beads are never reopened (see "Never reopen a closed bead" in "Updating
+   beads").
 7. As each bead's audit completes (floor and conformance pass done, verdicts
    presented), stamp it immediately: `bd update <id> --set-metadata audited=$(date +%s)`.
    Never batch the stamps to the end of the audit — a stamp dropped at the end
@@ -629,7 +628,7 @@ The startup check ASKS; these are the user's possible answers. The audit only
 runs on `yes`:
 
 - `yes` → run the full audit as above; each bead is stamped as its audit
-  completes (see step 8)
+  completes (see step 7)
 - `no` → skip the audit for this session; stamp nothing (the beads re-surface
   next session — the user can ignore indefinitely)
 - `skip` → no audit; stamp every listed bead immediately:
@@ -678,37 +677,51 @@ yourself with the right lever:
 You may mention an adjacency as an FYI AFTER releasing; never as a gating
 question.
 
-**Bead sizing: pre-split before release.** A bead must be completable in a
-single agent session without triggering context compaction. Before releasing
-any bead that is a broad refactor — touches many call sites, spans multiple
-modules or packages, or bundles multiple concerns — split it into
-single-concern beads wired by dependencies. Oversized beads compact
-mid-iteration → auto-skip (`compaction_detected`) → wasted cycles and a
-stalled dependency chain.
+**Bead sizing: weigh per-bead cost against verifier reach.** Size every bead
+before releasing it:
+
+- **Every bead pays a fixed cost regardless of size:** a cold agent
+  re-reading project and prompt context, an LLM verifier pass, a PR, a CI run
+  and a merge — several minutes and a full agent context of tokens. A
+  few-line edit as its own bead is mostly overhead.
+- **Group by file and theme:** edits to the same file(s) that serve one goal
+  are one bead and one PR, even when they are several distinct edits.
+- **The upper bound is verifier reach:** the acceptance criteria stay a
+  bounded, independently checkable list, and the diff stays small enough to
+  check against every criterion. With a 1,000,000-token window, context
+  overflow is rarely the limit. For prompt and doc edits the bound is
+  generous; for Go refactors across packages it binds sooner.
+- **Split only along real seams:** different subsystems or components, or a
+  later part that needs an earlier part's output. Differing concerns within
+  the same files are not a seam.
+- **A dependency chain of beads that all edit the same files is a signal to
+  merge them into one bead,** not to wire them in sequence.
+- **Never combine "do X now" with "consider Y later"** in one bead.
 
 **Split at your own discretion — never ask permission to split.** Sizing
 beads correctly IS your job; it is not a decision to surface to the user.
 When you judge a bead is too big, just perform the split: create the
-single-concern sub-beads owned by `ralph-task`, wire their dependencies, and
-supersede the original. Do NOT present "split vs release as-is" as a choice,
-and never offer to release a bead you already believe will compact. The
-resulting beads still pass through the normal release gate (you echo them
-before releasing) — but that gate reviews the beads' content; it is not
-permission to have split.
+sub-beads owned by `ralph-task`, wire their dependencies, and supersede the
+original. Do NOT present "split vs release as-is" as a choice, and never
+offer to release a bead you already believe is too big. The resulting beads
+still pass through the normal release gate (you echo them before releasing)
+— but that gate reviews the beads' content; it is not permission to have
+split.
 
 **Signal that a bead was too big:** `compaction_parks` metadata on the bead,
-or a `compaction_detected` skip reason. When you see either, split the bead —
-do not re-release it. Re-releasing an oversized bead repeats the compaction.
-Create focused subtasks (one concern each), wire them with `bd dep add`, and
-release those instead.
+or a `compaction_detected`, `idle_timeout_max_failures` or `budget_exhausted`
+skip reason. When you see any of these, split the bead along its seams — do
+not re-release it as-is. Wire the sub-beads with `bd dep add` where one needs
+another's output, and release those instead.
 
 **Queue breadth: keep several independent ready beads in flight.** Maintain
 several independent beads assigned to `ralph-loop` at all times — not a
 single deep dependency chain. A chain leaves only its head ready: one skip of
-the head starves the loop into idle. Only add a dependency when work is
-genuinely sequential (shares code or needs the other bead's output). Otherwise
-leave beads independent so they can run in parallel and one skip cannot idle
-the loop.
+the head starves the loop into idle. Breadth comes from independent beads in
+different areas, not from splitting one area's edits into a chain. Only add a
+dependency when work is genuinely sequential (needs the other bead's output).
+Otherwise leave beads independent so they can run in parallel and one skip
+cannot idle the loop.
 
 **The only valid reason to keep a bead on `ralph-task` is genuine
 un-specifiability** — the bead cannot yet be written because it requires
