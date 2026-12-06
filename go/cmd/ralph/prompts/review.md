@@ -56,4 +56,5 @@ using the bead creation guidance below.
 - This is an interactive session — present, discuss, then act. Do not silently make changes.
 - Refactoring preserves external behavior. Do NOT add new features.
 - One refactor = one commit. Atomic. Use a refactor: prefix.
+- Run the full test suite before your final commit.
 - If nothing meaningful stands out, say so. No-op is a valid outcome.
