@@ -156,7 +156,12 @@ esac
 	backend := &tasks.BD{ProjectDir: t.TempDir()}
 	prs := prStateStub(git.StubPR{Number: 5, State: git.PRStateMerged})
 
-	got := taskStartupContext(context.Background(), backend, prs, "", t.TempDir(), logging.NewWithWriter(io.Discard))
+	got := taskStartupContext(context.Background(), taskStartupInput{
+		Backend:    backend,
+		PRs:        prs,
+		ProjectDir: t.TempDir(),
+		Log:        logging.NewWithWriter(io.Discard),
+	})
 
 	if !strings.Contains(got, "$ bd list\nralph-other") {
 		t.Errorf("expected bd list block without the closed bead, got %q", got)
@@ -174,7 +179,7 @@ func TestTaskStartupContext_ReportsMissingVerifyCommand(t *testing.T) {
 	log := logging.NewWithWriter(io.Discard)
 
 	bare := t.TempDir()
-	got := taskStartupContext(context.Background(), &testutil.StubBackend{}, prStateStub(), "", bare, log)
+	got := taskStartupContext(context.Background(), taskStartupInput{Backend: &testutil.StubBackend{}, PRs: prStateStub(), ProjectDir: bare, Log: log})
 	if !strings.Contains(got, block) {
 		t.Errorf("expected verify-command block for project without a test command, got %q", got)
 	}
@@ -184,7 +189,7 @@ func TestTaskStartupContext_ReportsMissingVerifyCommand(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(withScript, "package.json"), []byte(pkg), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	got = taskStartupContext(context.Background(), &testutil.StubBackend{}, prStateStub(), "", withScript, log)
+	got = taskStartupContext(context.Background(), taskStartupInput{Backend: &testutil.StubBackend{}, PRs: prStateStub(), ProjectDir: withScript, Log: log})
 	if strings.Contains(got, "$ verify-command") {
 		t.Errorf("expected no verify-command block when ralph:verify exists, got %q", got)
 	}
