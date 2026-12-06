@@ -3,6 +3,9 @@ package git
 import (
 	"context"
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -973,7 +976,8 @@ func TestMergeStack_RollbackUseFreshContextOnCancellation(t *testing.T) {
 // After a successful merge in runMergeStack, the local worktree dir for the
 // merged branch is removed and the local branch ref is deleted.
 func TestMergeStack_RemovesLocalWorktreeAndBranchAfterMerge(t *testing.T) {
-	worktreeDir := "/fake/worktree/path"
+	ralphDir := "/fake/ralph"
+	worktreeDir := ralphDir + "/worktrees/ralph-20261205-01"
 	porcelain := "worktree " + worktreeDir + "\nHEAD abc123\nbranch refs/heads/feature\n"
 
 	gh := newStubGitHub(StubGitHubConfig{
@@ -983,7 +987,7 @@ func TestMergeStack_RemovesLocalWorktreeAndBranchAfterMerge(t *testing.T) {
 	})
 	runner := newStubRunner().On("worktree list --porcelain", porcelain, nil)
 	repo := newRepoForTest(
-		Config{ProjectDir: t.TempDir(), BaseBranch: "main", Logger: discardLog{}},
+		Config{ProjectDir: t.TempDir(), RalphDir: ralphDir, BaseBranch: "main", Logger: discardLog{}},
 		gh,
 		withRunner(runner),
 	)
@@ -1029,7 +1033,8 @@ func TestRemoveWorktreeForBranch_DoesNotRemoveProjectDir(t *testing.T) {
 // When worktree removal fails for one merged PR, the remaining stack merges
 // must still proceed and complete successfully.
 func TestMergeStack_WorktreeCleanupFailureDoesNotAbortStack(t *testing.T) {
-	worktreeDir := "/fake/worktree/pr1"
+	ralphDir := "/fake/ralph"
+	worktreeDir := ralphDir + "/worktrees/ralph-20261205-01"
 	porcelain := "worktree " + worktreeDir + "\nHEAD abc123\nbranch refs/heads/pr1\n"
 
 	gh := newStubGitHub(StubGitHubConfig{
@@ -1048,7 +1053,7 @@ func TestMergeStack_WorktreeCleanupFailureDoesNotAbortStack(t *testing.T) {
 		On("worktree remove", "", fmt.Errorf("worktree remove failed"))
 
 	repo := newRepoForTest(
-		Config{ProjectDir: t.TempDir(), BaseBranch: "main", Logger: discardLog{}},
+		Config{ProjectDir: t.TempDir(), RalphDir: ralphDir, BaseBranch: "main", Logger: discardLog{}},
 		gh,
 		withRunner(runner),
 	)
@@ -1071,4 +1076,101 @@ func initBareRepoIn(t *testing.T, dir string) {
 	writeFile(t, dir, "init.txt", "init\n")
 	run(t, "git", "-C", dir, "add", "init.txt")
 	run(t, "git", "-C", dir, "commit", "-m", "init")
+}
+
+// mergeBranchCheckedOutIn runs MergeStack against a real temporary repository
+// whose merged branch "feature" is checked out in a worktree at the path
+// returned by worktreeDir(ralphDir). It returns that worktree path and the
+// project directory so callers can assert what MergeStack left behind.
+func mergeBranchCheckedOutIn(t *testing.T, worktreeDir func(ralphDir string) string) (string, string) {
+	t.Helper()
+	remoteDir := t.TempDir()
+	run(t, "git", "-C", remoteDir, "init", "--bare", "-b", "main")
+
+	projectDir := t.TempDir()
+	run(t, "git", "-C", projectDir, "init", "-b", "main")
+	run(t, "git", "-C", projectDir, "config", "user.email", "test@test")
+	run(t, "git", "-C", projectDir, "config", "user.name", "test")
+	run(t, "git", "-C", projectDir, "remote", "add", "origin", remoteDir)
+	writeFile(t, projectDir, "file.txt", "initial\n")
+	run(t, "git", "-C", projectDir, "commit", "-m", "init")
+	run(t, "git", "-C", projectDir, "push", "-u", "origin", "main")
+	run(t, "git", "-C", projectDir, "branch", "feature")
+	run(t, "git", "-C", projectDir, "push", "origin", "feature")
+
+	ralphDir := t.TempDir()
+	wtDir := worktreeDir(ralphDir)
+	if wtDir != "" {
+		run(t, "git", "-C", projectDir, "worktree", "add", wtDir, "feature")
+	}
+
+	headSHA, err := exec.Command("git", "-C", projectDir, "rev-parse", "feature").Output()
+	if err != nil {
+		t.Fatalf("rev-parse feature: %v", err)
+	}
+	gh := newStubGitHub(StubGitHubConfig{
+		Available: true,
+		PRs:       []StubPR{{Number: 7, Branch: "feature", Base: "main", State: PRStateOpen, HeadSHA: strings.TrimSpace(string(headSHA))}},
+	})
+	repo := newRepoForTest(
+		Config{ProjectDir: projectDir, RalphDir: ralphDir, BaseBranch: "main", Logger: discardLog{}},
+		gh,
+		withRunner(&execRunner{}),
+	)
+	result, err := repo.MergeStack(context.Background(), MergeStackOpts{TopPR: "7", SkipCIWait: true})
+	if err != nil {
+		t.Fatalf("MergeStack failed: %v", err)
+	}
+	if result.MergedCount != 1 {
+		t.Fatalf("expected 1 merged PR, got %d", result.MergedCount)
+	}
+	return wtDir, projectDir
+}
+
+func assertWorktreeAndBranch(t *testing.T, projectDir, wtDir string, wantExist bool) {
+	t.Helper()
+	_, statErr := os.Stat(wtDir)
+	if dirExists := statErr == nil; dirExists != wantExist {
+		t.Errorf("worktree %s exists=%v, want %v", wtDir, dirExists, wantExist)
+	}
+	branchErr := exec.Command("git", "-C", projectDir, "rev-parse", "--verify", "--quiet", "refs/heads/feature").Run()
+	if branchExists := branchErr == nil; branchExists != wantExist {
+		t.Errorf("local branch feature exists=%v, want %v", branchExists, wantExist)
+	}
+}
+
+// A live `ralph task` session's worktree survives the loop merging the PR for
+// the branch it has checked out, so the session's working directory and
+// uncommitted work are not deleted underneath it.
+func TestMergeStack_LeavesTaskSessionWorktreeAfterMerge(t *testing.T) {
+	wtDir, projectDir := mergeBranchCheckedOutIn(t, func(ralphDir string) string {
+		return filepath.Join(ralphDir, "worktrees", taskWorktreeDirPrefix+"20261205-01")
+	})
+	assertWorktreeAndBranch(t, projectDir, wtDir, true)
+}
+
+// A worktree outside ralph's worktree root (e.g. one a human created) survives
+// the loop merging the PR for the branch it has checked out.
+func TestMergeStack_LeavesWorktreeOutsideWorktreeRootAfterMerge(t *testing.T) {
+	outside := t.TempDir()
+	wtDir, projectDir := mergeBranchCheckedOutIn(t, func(string) string {
+		return filepath.Join(outside, "human-wt")
+	})
+	assertWorktreeAndBranch(t, projectDir, wtDir, true)
+}
+
+// The loop's own iteration worktree and branch are cleaned up after its PR merges.
+func TestMergeStack_RemovesLoopWorktreeAfterMerge(t *testing.T) {
+	wtDir, projectDir := mergeBranchCheckedOutIn(t, func(ralphDir string) string {
+		return filepath.Join(ralphDir, "worktrees", "ralph-20261205-01")
+	})
+	assertWorktreeAndBranch(t, projectDir, wtDir, false)
+}
+
+// A merged branch with no worktree still has its local branch deleted.
+func TestMergeStack_DeletesBranchWithoutWorktreeAfterMerge(t *testing.T) {
+	_, projectDir := mergeBranchCheckedOutIn(t, func(string) string { return "" })
+	if exec.Command("git", "-C", projectDir, "rev-parse", "--verify", "--quiet", "refs/heads/feature").Run() == nil {
+		t.Error("expected local branch feature to be deleted after merge")
+	}
 }
