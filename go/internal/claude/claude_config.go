@@ -103,6 +103,7 @@ type Result struct {
 	WallClockTimeout   bool      // true if the session was killed due to wall-clock max-run-duration
 	FeedbackKill       bool      // true if killed because user feedback arrived
 	RateLimited        bool      // true if Claude reported hitting its usage limit
+	BudgetExhausted    bool      // true if the run stopped because it spent its --max-budget-usd cap
 	ResetAt            time.Time // when the rate limit resets (valid when RateLimited is true)
 	OnCompleteUsed     bool      // true if OnComplete ran for this completion
 	VerificationFailed bool      // true if the agent completed but OnComplete rejected it

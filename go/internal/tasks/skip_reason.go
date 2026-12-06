@@ -21,6 +21,7 @@ const (
 	SkipAlreadyCompleted      SkipReason = "already_completed_this_session"
 	SkipWouldStrandDependents SkipReason = "would_strand_dependents"
 	SkipStagnation            SkipReason = "stagnation"
+	SkipBudgetExhausted       SkipReason = "budget_exhausted"
 )
 
 // Metadata keys SkipTask writes on a skipped bead.

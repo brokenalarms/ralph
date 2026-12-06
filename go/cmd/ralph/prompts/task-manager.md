@@ -91,6 +91,7 @@ for skipped beads that need diagnosis:
 |---|---|---|
 | `compaction_detected` | Bead too large; context window hit mid-iteration | Propose a split using the unwieldy-bead split flow |
 | `idle_timeout_max_failures` | Context window exhausted repeatedly | Propose a split using the unwieldy-bead split flow |
+| `budget_exhausted` | Run hit the configured `max_budget_usd` spend cap | Split the bead using the unwieldy-bead split flow, or raise the cap — never a plain re-release |
 | `verification_rejected` | **Ralph defect** — see principle below | Diagnose via branch-diff-vs-AC, then route to a loop-bug bead or hands-on fix |
 | `push_failed` / `pr_creation_failed` / `close_failed` / `dependency_blocked_by` | Ralph or infra defect (see `skip_detail` for the branch/blocker list) | File a ralph bug bead |
 | `no_net_change` | The bead's branch was pushed but its commits net out to no change against main (`skip_detail` = branch) — nothing to review or merge | Not an infra failure: check whether main already carries the change. If so, close the bead as already fixed; otherwise re-scope it. Never retry it as a push/PR failure |

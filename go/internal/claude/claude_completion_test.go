@@ -199,3 +199,30 @@ func TestRun_DrainsEventsWrittenJustBeforeExit(t *testing.T) {
 		t.Errorf("expected a trailing compaction event to classify the run as Compacted, got %+v", result)
 	}
 }
+
+// A run that hits the configured --max-budget-usd spend cap ends with an
+// error_max_budget_usd result event. The loop must see it as a typed
+// BudgetExhausted outcome (so it skips instead of retrying into the same
+// cap), and it is never a completion.
+func TestRun_BudgetExhaustedResultIsTypedOutcome(t *testing.T) {
+	dir := t.TempDir()
+	rawLog := filepath.Join(dir, "raw.log")
+	runner := Runner{Logger: &testLogger{}}
+	cfg := RunConfig{
+		WorkDir:      dir,
+		RalphDir:     dir,
+		Prompt:       "test",
+		RawLog:       rawLog,
+		PollInterval: 50 * time.Millisecond,
+	}
+
+	event := `{"type":"result","subtype":"error_max_budget_usd","is_error":true,"terminal_reason":"budget_exhausted","structured_output":null,"total_cost_usd":0.0042934,"result":null}`
+	result := runWithCommand(t, &runner, cfg, "sh", "-c", `printf '%s\n' "$0"; exit 1`, event)
+
+	if !result.BudgetExhausted {
+		t.Fatalf("expected BudgetExhausted, got %+v", result)
+	}
+	if result.Completed {
+		t.Error("a budget-exhausted run must not report Completed")
+	}
+}

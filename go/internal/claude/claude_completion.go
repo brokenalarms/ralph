@@ -24,11 +24,16 @@ const (
 // Outcome values and a summary.
 const CompletionSchema = `{"type":"object","properties":{"outcome":{"type":"string","enum":["changed","no_code_needed"]},"summary":{"type":"string"}},"required":["outcome","summary"],"additionalProperties":false}`
 
+// subtypeBudgetExhausted is the result-event subtype the CLI emits when a run
+// stops because it spent its --max-budget-usd cap.
+const subtypeBudgetExhausted = "error_max_budget_usd"
+
 // completion is the decoded final result event of an agent run.
 type completion struct {
-	Outcome   Outcome
-	Summary   string
-	SessionID string
+	Outcome         Outcome
+	Summary         string
+	SessionID       string
+	BudgetExhausted bool
 }
 
 type resultEvent struct {
@@ -48,7 +53,8 @@ type structuredReply struct {
 // output and returns the agent's structured completion. ok is false when the
 // run produced no result event, the result reports an error, or the
 // structured output is missing or names an unknown outcome — all of which
-// mean the agent did not complete.
+// mean the agent did not complete. A run stopped by its spend cap is not ok
+// and is flagged BudgetExhausted.
 func parseCompletion(runLog string) (completion, bool) {
 	var last *resultEvent
 	scanner := bufio.NewScanner(strings.NewReader(runLog))
@@ -63,6 +69,9 @@ func parseCompletion(runLog string) (completion, bool) {
 			continue
 		}
 		last = &ev
+	}
+	if last != nil && last.Subtype == subtypeBudgetExhausted {
+		return completion{BudgetExhausted: true, SessionID: last.SessionID}, false
 	}
 	if last == nil || last.IsError || last.Subtype != "success" || last.StructuredOutput == nil {
 		return completion{}, false
@@ -94,6 +103,12 @@ func (r *Runner) readCompletion(cfg RunConfig, runLogStart int64, result Result)
 		return result
 	}
 	c, ok := parseCompletion(runLog)
+	if c.BudgetExhausted {
+		r.Logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Warn, Model: cfg.Model}, "Claude stopped: spend cap (--max-budget-usd) exhausted")
+		result.BudgetExhausted = true
+		result.SessionID = c.SessionID
+		return result
+	}
 	if !ok {
 		r.Logger.Emit(logging.Opts{Domain: logging.LLM, Model: cfg.Model}, "Claude exited (no structured completion)")
 		return result
