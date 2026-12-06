@@ -4,10 +4,13 @@ import (
 	"bytes"
 	"context"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/brokenalarms/ralph/internal/claude"
+	"github.com/brokenalarms/ralph/internal/config"
 	"github.com/brokenalarms/ralph/internal/logging"
 )
 
@@ -186,5 +189,37 @@ func TestDecodeQueryResult_RejectsUnsuccessfulEnvelopes(t *testing.T) {
 				t.Fatalf("expected error, got structured output %s", got)
 			}
 		})
+	}
+}
+
+// Proves: with no task_model in config.toml, the model that `ralph task`
+// hands the runner makes the claude CLI launch with `--model default`, so the
+// session uses the account's default model instead of the last /model pick.
+func TestInteractive_DefaultTaskModelLaunchesWithModelDefault(t *testing.T) {
+	binDir := t.TempDir()
+	argsFile := filepath.Join(t.TempDir(), "args")
+	script := "#!/bin/sh\nprintf '%s\\n' \"$@\" > " + argsFile + "\n"
+	if err := os.WriteFile(filepath.Join(binDir, "claude"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	r := New(Config{Logger: &testLogger{}, ProjectDir: t.TempDir()})
+	r.Model = config.Defaults().TaskModel
+	r.Stdout = &bytes.Buffer{}
+	r.Stderr = &bytes.Buffer{}
+
+	if _, err := r.Interactive(t.TempDir(), "system"); err != nil {
+		t.Fatalf("Interactive: %v", err)
+	}
+
+	raw, err := os.ReadFile(argsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := strings.Split(strings.TrimSpace(string(raw)), "\n")
+	modelIdx := slices.Index(args, "--model")
+	if modelIdx < 0 || modelIdx+1 >= len(args) || args[modelIdx+1] != config.ModelDefault {
+		t.Errorf("claude args = %q, want --model %s", args, config.ModelDefault)
 	}
 }

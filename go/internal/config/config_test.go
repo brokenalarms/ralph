@@ -1277,16 +1277,16 @@ func TestWorkingModelLoadedFromTOML(t *testing.T) {
 	}
 }
 
-// Proves: `ralph task` and `ralph review` default to no model, so the claude
-// CLI falls back to the user's own configured default rather than a model
-// ralph picks for them.
-func TestInteractiveSessionModelsUnsetByDefault(t *testing.T) {
+// Proves: `ralph task` and `ralph review` default to the CLI's 'default'
+// model alias, so the session uses the account's default model rather than
+// whatever /model last saved in any session.
+func TestInteractiveSessionModelsDefaultToAccountDefault(t *testing.T) {
 	cfg := Defaults()
-	if cfg.TaskModel != "" {
-		t.Errorf("cfg.TaskModel = %q, want empty", cfg.TaskModel)
+	if cfg.TaskModel != ModelDefault {
+		t.Errorf("cfg.TaskModel = %q, want %q", cfg.TaskModel, ModelDefault)
 	}
-	if cfg.ReviewModel != "" {
-		t.Errorf("cfg.ReviewModel = %q, want empty", cfg.ReviewModel)
+	if cfg.ReviewModel != ModelDefault {
+		t.Errorf("cfg.ReviewModel = %q, want %q", cfg.ReviewModel, ModelDefault)
 	}
 }
 
