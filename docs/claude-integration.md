@@ -79,10 +79,11 @@ Do not "modernize" these away without a reason recorded here.
 
 Nothing is left open; each decision below is implemented by the bead named.
 
-- **Verifier default models: sonnet, then opus** (was haiku, then sonnet).
-  The verifier is the only gate before a merge and its job is judgement;
-  a weak first verifier approves bad work and rejects good work. Overridable
-  in `.ralph/config.toml`. — ralph-olgv
+- **Verifier default models: haiku, then sonnet.** The verifier runs on
+  every bead, so its first-attempt model is on the critical path of every
+  iteration; a sonnet/opus first pass made every verification slower.
+  Escalation gives a stronger second opinion when haiku rejects. Overridable
+  in `.ralph/config.toml`. — ralph-tfnk
 - **Bead sizing no longer rests on context compaction.** With a
   1,000,000-token window, overflow is rarely the limit. A bead is one concern
   that lands as one reviewable PR, because verifier accuracy and cost degrade
@@ -141,6 +142,6 @@ integration per docs/claude-integration.md".
   structured output (PR #875). Follow-up beads: structured verifier verdict,
   spend cap and fallback model, typed budget exhaustion, per-bead effort,
   fix-loop session resume, interrupted-iteration resume, startup checks moved
-  from the task-manager prompt into Go, verifier defaults raised, prompt
+  from the task-manager prompt into Go, verifier defaults kept at haiku then sonnet, prompt
   rules consolidated, bead-creation guidance removed from the iteration
   prompt.
