@@ -43,7 +43,6 @@ Be concise. State the issue, apply the fix, write tests, finish. Do not narrate 
 
 ## Assumptions
 - Previous iterations left the codebase in a working state with all tests passing. Do not run the full test suite at the start of your task to verify this — trust it and get straight to work.
-- Run only scoped, relevant tests as you develop. The orchestrator runs the full test suite as the verification gate after you finish.
 {{TEST_STATUS}}
 
 ## Rebased changes are the new baseline

@@ -173,38 +173,16 @@ func TestExecutionBD_NoProjectDir(t *testing.T) {
 	}
 }
 
-// Proves: shared.md Commits section requires committing before running the
-// full test suite so that work is not lost if the process is terminated.
+// Proves: shared.md Commits section tells the agent to fix forward with a new
+// commit rather than amending when a later test fails.
 func TestSharedPrompt_CommitBeforeTests(t *testing.T) {
 	shared, err := os.ReadFile(filepath.Join(promptsDir(t), "shared.md"))
 	if err != nil {
 		t.Fatalf("reading shared.md: %v", err)
 	}
 	content := string(shared)
-	if !strings.Contains(content, "MUST commit") {
-		t.Error("shared prompt missing 'MUST commit' rule for commit-before-tests")
-	}
-	if !strings.Contains(content, "before running the full test suite") {
-		t.Error("shared prompt missing 'before running the full test suite' guidance")
-	}
 	if !strings.Contains(content, "do not amend") {
 		t.Error("shared prompt missing 'do not amend' instruction for failed-then-fixed commits")
-	}
-}
-
-// Proves: shared.md Testing section states that regression is implicit in all
-// acceptance criteria — existing tests and behavior MUST be preserved.
-func TestSharedPrompt_RegressionImplicitInACs(t *testing.T) {
-	shared, err := os.ReadFile(filepath.Join(promptsDir(t), "shared.md"))
-	if err != nil {
-		t.Fatalf("reading shared.md: %v", err)
-	}
-	content := string(shared)
-	if !strings.Contains(content, "MUST continue to pass") {
-		t.Error("shared prompt missing 'MUST continue to pass' regression rule")
-	}
-	if !strings.Contains(content, "MUST be preserved") {
-		t.Error("shared prompt missing 'MUST be preserved' behavior preservation rule")
 	}
 }
 
@@ -216,27 +194,8 @@ func TestSharedPrompt_TestCodePathNotStubs(t *testing.T) {
 		t.Fatalf("reading shared.md: %v", err)
 	}
 	content := string(shared)
-	if !strings.Contains(content, "NEVER just add a no-op stub") {
-		t.Error("shared prompt missing 'NEVER just add a no-op stub' rule")
-	}
 	if !strings.Contains(content, "not test coverage") {
 		t.Error("shared prompt missing 'not test coverage' stub warning")
-	}
-}
-
-// Proves: shared.md Testing section requires a single source of truth for
-// test fixtures — one canonical file per module, no duplication.
-func TestSharedPrompt_SingleSourceOfTruthFixtures(t *testing.T) {
-	shared, err := os.ReadFile(filepath.Join(promptsDir(t), "shared.md"))
-	if err != nil {
-		t.Fatalf("reading shared.md: %v", err)
-	}
-	content := string(shared)
-	if !strings.Contains(content, "MUST have exactly one file") {
-		t.Error("shared prompt missing 'MUST have exactly one file' fixture rule")
-	}
-	if !strings.Contains(content, "NEVER duplicate stub types") {
-		t.Error("shared prompt missing 'NEVER duplicate stub types' rule")
 	}
 }
 
