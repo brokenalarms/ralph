@@ -65,6 +65,13 @@ type RunConfig struct {
 	// If empty, the CLI default is used.
 	Model string
 
+	// MaxBudgetUSD caps the run's spend; 0 means no cap.
+	MaxBudgetUSD float64
+
+	// FallbackModel is a comma-separated list of models the CLI falls back
+	// to when Model is busy or unavailable.
+	FallbackModel string
+
 	// ResumeSessionID, when set, continues that Claude session (--resume)
 	// with Prompt as the next user message instead of starting fresh.
 	ResumeSessionID string

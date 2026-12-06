@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -69,6 +70,7 @@ func (r *Runner) Run(cfg RunConfig) (Result, error) {
 		if cfg.Model != "" {
 			args = append(args, "--model", cfg.Model)
 		}
+		args = append(args, SpendArgs(cfg.MaxBudgetUSD, cfg.FallbackModel)...)
 		if cfg.ResumeSessionID != "" {
 			args = append(args, "--resume", cfg.ResumeSessionID)
 		}
@@ -173,6 +175,19 @@ func (r *Runner) Run(cfg RunConfig) (Result, error) {
 	}
 
 	return result, nil
+}
+
+// SpendArgs returns the CLI flags for the opt-in spend cap and fallback
+// models, omitting each when unset. The CLI honors the cap only with --print.
+func SpendArgs(maxBudgetUSD float64, fallbackModel string) []string {
+	var args []string
+	if maxBudgetUSD > 0 {
+		args = append(args, "--max-budget-usd", strconv.FormatFloat(maxBudgetUSD, 'f', -1, 64))
+	}
+	if fallbackModel != "" {
+		args = append(args, "--fallback-model", fallbackModel)
+	}
+	return args
 }
 
 func readLogFrom(path string, offset int64) (string, error) {

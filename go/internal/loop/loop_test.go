@@ -26,7 +26,7 @@ import (
 //
 // Optional stubs override the production defaults for verifier's two
 // sub-modules: newRunner (fix-agent runner factory) and querier. Both
-// default to agent.New(logger) when nil.
+// default to agent.New when nil.
 func newTestVerifier(t *testing.T, cfg Config, logger *logging.Logger, stubs ...verifierTestStubs) *verifier.Verifier {
 	t.Helper()
 	var s verifierTestStubs

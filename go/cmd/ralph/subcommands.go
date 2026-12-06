@@ -29,8 +29,8 @@ import (
 // sessions (review, task manager). projectDir is the repository root that
 // the agent must NEVER chdir into — every agent spawn validates workDir
 // against it as the structural defense against "worktree leaked into main".
-func newInteractiveAgent(log *logging.Logger, projectDir, model string) *agent.Runner {
-	r := agent.New(log, projectDir)
+func newInteractiveAgent(log *logging.Logger, projectDir, model, fallbackModel string) *agent.Runner {
+	r := agent.New(agent.Config{Logger: log, ProjectDir: projectDir, FallbackModel: fallbackModel})
 	r.Model = model
 	return r
 }
@@ -157,7 +157,10 @@ func handleLoop(sub config.Subcommand, log *logging.Logger) int {
 	// LoadConfigFile is a no-op when the file does not exist; initRalphDir creates it
 	// and loads it again later (idempotent — CLI-set values are not overwritten).
 	ralphDir := filepath.Join(cfg.ProjectDir, ".ralph")
-	_ = cfg.LoadConfigFile(filepath.Join(ralphDir, "config.toml"))
+	if err := cfg.LoadConfigFile(filepath.Join(ralphDir, "config.toml")); err != nil {
+		log.Emit(logging.Opts{Level: logging.Error}, "Failed to read config.toml: %v", err)
+		return 1
+	}
 
 	if err := cfg.Validate(); err != nil {
 		log.Emit(logging.Opts{Level: logging.Error}, "%v", err)
@@ -356,7 +359,7 @@ func runInteractiveSession(sub config.Subcommand, log *logging.Logger, cfg inter
 		}
 	}
 
-	r := newInteractiveAgent(log, projectDir, cfg.model(projectCfg))
+	r := newInteractiveAgent(log, projectDir, cfg.model(projectCfg), projectCfg.FallbackModel)
 	exitCode, err := r.Interactive(workDir, systemPrompt, extraArgs...)
 	if err != nil {
 		log.Emit(logging.Opts{Level: logging.Error}, "Interactive session failed: %v", err)

@@ -19,7 +19,7 @@ func (l *testLogger) AgentLog(_ logging.Domain, _ string, _ ...any) {}
 // New should create a runner with no CmdFactory — the inner claude.Runner
 // uses its default command construction.
 func TestNew_NoCmdFactory(t *testing.T) {
-	r := New(&testLogger{}, "/tmp/project")
+	r := New(Config{Logger: &testLogger{}, ProjectDir: "/tmp/project"})
 
 	if r.inner.CmdFactory != nil {
 		t.Error("expected CmdFactory to be nil")
@@ -31,7 +31,7 @@ func TestNew_NoCmdFactory(t *testing.T) {
 // invariant.
 func TestNew_ForwardsProjectDir(t *testing.T) {
 	const projectDir = "/tmp/project"
-	r := New(&testLogger{}, projectDir)
+	r := New(Config{Logger: &testLogger{}, ProjectDir: projectDir})
 
 	if r.ProjectDir != projectDir {
 		t.Errorf("Runner.ProjectDir = %q, want %q", r.ProjectDir, projectDir)
@@ -47,7 +47,7 @@ func TestRunner_ImplementsClaudeRunnerInterface(t *testing.T) {
 		Run(claude.RunConfig) (claude.Result, error)
 		StopStreaming()
 	}
-	r = New(&testLogger{}, "/tmp/project")
+	r = New(Config{Logger: &testLogger{}, ProjectDir: "/tmp/project"})
 	_ = r
 }
 
@@ -55,7 +55,7 @@ func TestRunner_ImplementsClaudeRunnerInterface(t *testing.T) {
 // structural defense against worktree setup silently failing and the loop
 // continuing with an unconfigured cwd.
 func TestRun_RefusesEmptyWorkDir(t *testing.T) {
-	r := New(&testLogger{}, "/tmp/project")
+	r := New(Config{Logger: &testLogger{}, ProjectDir: "/tmp/project"})
 	_, err := r.Run(claude.RunConfig{WorkDir: ""})
 	if err == nil {
 		t.Fatal("expected error when WorkDir is empty")
@@ -70,7 +70,7 @@ func TestRun_RefusesEmptyWorkDir(t *testing.T) {
 // root when worktree setup has fallen back or been bypassed.
 func TestRun_RefusesProjectDirAsWorkDir(t *testing.T) {
 	const projectDir = "/tmp/project"
-	r := New(&testLogger{}, projectDir)
+	r := New(Config{Logger: &testLogger{}, ProjectDir: projectDir})
 	_, err := r.Run(claude.RunConfig{WorkDir: projectDir})
 	if err == nil {
 		t.Fatal("expected error when WorkDir == ProjectDir")
@@ -83,7 +83,7 @@ func TestRun_RefusesProjectDirAsWorkDir(t *testing.T) {
 // Query must refuse to spawn for the same reasons as Run.
 func TestQuery_RefusesProjectDirAsWorkDir(t *testing.T) {
 	const projectDir = "/tmp/project"
-	r := New(&testLogger{}, projectDir)
+	r := New(Config{Logger: &testLogger{}, ProjectDir: projectDir})
 	_, err := r.Query(context.Background(), claude.QueryConfig{WorkDir: projectDir, Prompt: "test"})
 	if err == nil {
 		t.Fatal("expected error when workDir == projectDir")
@@ -92,7 +92,7 @@ func TestQuery_RefusesProjectDirAsWorkDir(t *testing.T) {
 
 // Query must refuse to spawn when workDir is empty.
 func TestQuery_RefusesEmptyWorkDir(t *testing.T) {
-	r := New(&testLogger{}, "/tmp/project")
+	r := New(Config{Logger: &testLogger{}, ProjectDir: "/tmp/project"})
 	_, err := r.Query(context.Background(), claude.QueryConfig{Prompt: "test"})
 	if err == nil {
 		t.Fatal("expected error when workDir is empty")
@@ -104,7 +104,7 @@ func TestQuery_RefusesEmptyWorkDir(t *testing.T) {
 // main checkout after a worktree setup error.
 func TestInteractive_RefusesProjectDirAsWorkDir(t *testing.T) {
 	const projectDir = "/tmp/project"
-	r := New(&testLogger{}, projectDir)
+	r := New(Config{Logger: &testLogger{}, ProjectDir: projectDir})
 	exitCode, err := r.Interactive(projectDir, "system")
 	if err == nil {
 		t.Fatal("expected error when workDir == projectDir")
@@ -116,7 +116,7 @@ func TestInteractive_RefusesProjectDirAsWorkDir(t *testing.T) {
 
 // Interactive must refuse to spawn when workDir is empty.
 func TestInteractive_RefusesEmptyWorkDir(t *testing.T) {
-	r := New(&testLogger{}, "/tmp/project")
+	r := New(Config{Logger: &testLogger{}, ProjectDir: "/tmp/project"})
 	_, err := r.Interactive("", "system")
 	if err == nil {
 		t.Fatal("expected error when workDir is empty")
@@ -128,7 +128,7 @@ func TestInteractive_RefusesEmptyWorkDir(t *testing.T) {
 // Interactive write trailing newlines to the correct destination.
 func TestRunner_StdoutStderr_CustomWriters(t *testing.T) {
 	var outBuf, errBuf bytes.Buffer
-	r := New(&testLogger{}, "/tmp/project")
+	r := New(Config{Logger: &testLogger{}, ProjectDir: "/tmp/project"})
 	r.Stdout = &outBuf
 	r.Stderr = &errBuf
 
@@ -143,7 +143,7 @@ func TestRunner_StdoutStderr_CustomWriters(t *testing.T) {
 // When Stdout/Stderr are not set, the helpers must fall back to the
 // os-level file descriptors so Interactive works with the terminal.
 func TestRunner_StdoutStderr_Defaults(t *testing.T) {
-	r := New(&testLogger{}, "/tmp/project")
+	r := New(Config{Logger: &testLogger{}, ProjectDir: "/tmp/project"})
 
 	if r.stdout() != os.Stdout {
 		t.Error("stdout() should default to os.Stdout")
