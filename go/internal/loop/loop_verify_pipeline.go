@@ -267,6 +267,11 @@ func (c llmVerifyCheck) evaluate(ctx context.Context) checkOutcome {
 		NoCodeNeeded: c.p.noCodeNeeded,
 		AgentSummary: c.p.agentSummary,
 	})
+	if llmResult.Inconclusive {
+		c.l.logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Error},
+			"Infrastructure error: %s — aborting verification without consuming an attempt", llmResult.Reason)
+		return checkOutcome{Abort: true}
+	}
 	if llmResult.Passed {
 		return checkOutcome{Passed: true}
 	}

@@ -473,7 +473,7 @@ func TestLoop_RateLimitWaitsAndRetries(t *testing.T) {
 		Logger:      logger,
 		Verifier: newTestVerifier(t, cfg, logger, verifierTestStubs{
 			querier: &stubQuerier{fn: func(ctx context.Context, workDir, prompt, model string) (string, error) {
-				return "YES: looks good", nil
+				return approveVerdict("looks good"), nil
 			}},
 		}),
 		Connectivity: onlineStubConnectivity(),
@@ -529,10 +529,6 @@ func (r *rateLimitStubRunner) Run(cfg claude.RunConfig) (claude.Result, error) {
 func (r *rateLimitStubRunner) StopStreaming() {}
 
 func (r *rateLimitStubRunner) InjectMessage(_ string) error { return nil }
-
-func (r *rateLimitStubRunner) Query(_ context.Context, _, _, _ string, _ []string) (string, error) {
-	return "NO: stub", nil
-}
 
 // Health dashboard is logged between iterations in verbose mode so operators
 // can detect process leaks, stale signal files, and growing state.json.

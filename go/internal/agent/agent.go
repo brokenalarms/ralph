@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -90,32 +91,63 @@ func (r *Runner) InjectMessage(msg string) error {
 	return r.inner.InjectMessage(msg)
 }
 
-// Query runs a quick non-interactive agent for verification (LLM review).
-// Returns the raw response text. This is the single code path for all
-// prompt-response style invocations (no signal polling, no streaming).
-func (r *Runner) Query(ctx context.Context, workDir, prompt, model string, allowedTools []string) (string, error) {
-	if err := r.checkWorkDir(workDir); err != nil {
-		return "", err
+// Query runs a quick non-interactive agent for verification (LLM review)
+// and returns its structured output, which the CLI validates against
+// cfg.Schema. This is the single code path for all prompt-response style
+// invocations (no signal polling, no streaming). Any failure — the command
+// erroring, an undecodable envelope, or a result without structured
+// output — is returned as an error, never as an answer.
+func (r *Runner) Query(ctx context.Context, cfg claude.QueryConfig) (json.RawMessage, error) {
+	if err := r.checkWorkDir(cfg.WorkDir); err != nil {
+		return nil, err
 	}
 	// Hermetic context: the LLM verifier is a code agent — load only
 	// repo-committed project settings/CLAUDE.md, never user-global config.
-	args := []string{"--print", "--setting-sources", "project"}
-	if model != "" {
-		args = append(args, "--model", model)
+	args := []string{"--print", "--setting-sources", "project", "--output-format", "json", "--json-schema", cfg.Schema}
+	if cfg.Model != "" {
+		args = append(args, "--model", cfg.Model)
 	}
-	if len(allowedTools) > 0 {
-		args = append(args, "--allowedTools", strings.Join(allowedTools, ","))
+	if len(cfg.AllowedTools) > 0 {
+		args = append(args, "--allowedTools", strings.Join(cfg.AllowedTools, ","))
 	}
-	args = append(args, "-p", prompt)
+	args = append(args, "-p", cfg.Prompt)
 
 	cmd := exec.CommandContext(ctx, "claude", args...)
-	cmd.Dir = workDir
+	cmd.Dir = cfg.WorkDir
 	// Disable Claude's machine-local auto-memory for reproducible verification,
 	// and auto-compaction so the LLM verifier uses the model's full context
 	// window instead of being silently summarized.
 	cmd.Env = append(os.Environ(), "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1", "DISABLE_AUTO_COMPACT=1")
-	out, err := cmd.CombinedOutput()
-	return strings.TrimSpace(string(out)), err
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("claude query failed: %w", err)
+	}
+	return decodeQueryResult(out)
+}
+
+type queryEnvelope struct {
+	Subtype          string          `json:"subtype"`
+	IsError          bool            `json:"is_error"`
+	StructuredOutput json.RawMessage `json:"structured_output"`
+}
+
+// decodeQueryResult extracts structured_output from a print-mode JSON
+// result envelope, rejecting any envelope that does not report success.
+func decodeQueryResult(out []byte) (json.RawMessage, error) {
+	var env queryEnvelope
+	if err := json.Unmarshal(out, &env); err != nil {
+		return nil, fmt.Errorf("claude query result did not decode: %w", err)
+	}
+	if env.IsError {
+		return nil, fmt.Errorf("claude query reported an error (subtype %q)", env.Subtype)
+	}
+	if env.Subtype != "success" {
+		return nil, fmt.Errorf("claude query did not succeed (subtype %q)", env.Subtype)
+	}
+	if len(env.StructuredOutput) == 0 || string(env.StructuredOutput) == "null" {
+		return nil, fmt.Errorf("claude query returned no structured output")
+	}
+	return env.StructuredOutput, nil
 }
 
 // Interactive runs an interactive agent session (review, task manager).

@@ -17,8 +17,8 @@
 //   - newRunner: a factory that produces fix-agent subprocess runners. In
 //     production it returns *agent.Runner; in tests it returns a stub.
 //   - querier: the one-shot LLM query function used for LLM verification. In
-//     production it shells out to `claude --print`; in tests it returns
-//     canned YES/NO responses.
+//     production it shells out to `claude --print` and returns the
+//     structured verdict; in tests it returns canned verdict JSON.
 //
 // Both submodules are explicit constructor parameters (not Config function
 // fields). See docs/specs/orchestrator-modules.md for the peer-module rule.
@@ -26,6 +26,7 @@ package verifier
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -94,9 +95,43 @@ func (f RunnerFactoryFunc) New() Runner { return f() }
 // here (not imported from elsewhere) so verifier holds no peer-module
 // references — same dependency-inversion pattern git uses with StateStore.
 // In production *agent.Runner satisfies this interface via its Query
-// method; tests provide stubs that return canned YES/NO responses.
+// method, returning the query's structured output; tests provide stubs that
+// return canned verdict JSON.
 type Querier interface {
-	Query(ctx context.Context, workDir, prompt, model string, allowedTools []string) (string, error)
+	Query(ctx context.Context, cfg claude.QueryConfig) (json.RawMessage, error)
+}
+
+// verdictSchema is the --json-schema every LLM verification query is given.
+const verdictSchema = `{"type":"object","properties":{"verdict":{"type":"string","enum":["approve","reject"]},"reason":{"type":"string"}},"required":["verdict","reason"],"additionalProperties":false}`
+
+type verdictKind string
+
+const (
+	verdictApprove verdictKind = "approve"
+	verdictReject  verdictKind = "reject"
+)
+
+type verdict struct {
+	Verdict verdictKind `json:"verdict"`
+	Reason  string      `json:"reason"`
+}
+
+// decodeVerdict maps the verifier's structured output onto a Result. ok is
+// false when the output does not decode or names an unknown verdict.
+func decodeVerdict(raw json.RawMessage) (verify.Result, bool) {
+	var v verdict
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return verify.Result{}, false
+	}
+	reason := strings.TrimSpace(v.Reason)
+	switch v.Verdict {
+	case verdictApprove:
+		return verify.Result{Passed: true, Reason: "LLM verified: " + reason}, true
+	case verdictReject:
+		return verify.Result{Passed: false, Reason: "LLM verification rejected: " + reason, Details: reason}, true
+	default:
+		return verify.Result{}, false
+	}
 }
 
 // Verifier owns the individual verification operations. It holds its
@@ -309,16 +344,16 @@ type LLMVerifyOpts struct {
 // LLMVerify runs LLM verification with the given opts. It selects the
 // appropriate model, builds the prompt via verify.BuildReviewPrompt (pure
 // helper), calls v.querier (verifier's submodule) to actually run the LLM,
-// then parses the response via verify.ParseReviewResponse (pure helper).
+// then decodes its structured verdict.
 // Verifier owns the start/result narrative — callers (Loop) only log
 // orchestration concerns like retry counters. The returned Result reports
 // whether the LLM approved the diff. The selected model is returned
 // alongside so callers can include it in orchestration logs.
 //
 // An empty Diff short-circuits to NoDiff: the agent confirmed completion
-// but no PR/diff exists to verify. An LLM call error is treated as a
-// pass-through (verification skipped) so transient LLM failures do not
-// block task completion.
+// but no PR/diff exists to verify. A missing review template, a failed
+// query, or an undecodable verdict yields an Inconclusive result — never a
+// pass — so the caller aborts instead of approving unverified work.
 func (v *Verifier) LLMVerify(opts LLMVerifyOpts) (verify.Result, string) {
 	model := v.verifyModel(opts.Attempt)
 
@@ -351,28 +386,38 @@ func (v *Verifier) LLMVerify(opts LLMVerifyOpts) (verify.Result, string) {
 			DiffSource:  opts.DiffSource,
 		})
 		if buildErr != nil {
-			result := verify.Result{Passed: true, Reason: "LLM verification skipped: " + buildErr.Error()}
-			v.logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Warn, Model: model}, "LLM verification skipped: %v", buildErr)
-			return result, model
+			return v.inconclusive(model, "review prompt unavailable: "+buildErr.Error()), model
 		}
 		v.logger.Emit(logging.Opts{Domain: logging.LLM, Model: model}, "Running LLM verification...")
 	}
 
-	response, err := v.querier.Query(opts.Ctx, opts.WorkDir, prompt, model, allowedTools)
+	raw, err := v.querier.Query(opts.Ctx, claude.QueryConfig{
+		WorkDir:      opts.WorkDir,
+		Prompt:       prompt,
+		Model:        model,
+		Schema:       verdictSchema,
+		AllowedTools: allowedTools,
+	})
 	if err != nil {
-		result := verify.Result{Passed: true, Reason: "LLM verification skipped: " + err.Error()}
-		v.logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Warn, Model: model}, "LLM verification skipped: %v", err)
-		return result, model
+		return v.inconclusive(model, "query failed: "+err.Error()), model
 	}
 
-	result := verify.ParseReviewResponse(response)
+	result, ok := decodeVerdict(raw)
+	if !ok {
+		return v.inconclusive(model, "verdict did not decode: "+string(raw)), model
+	}
 	if result.Passed {
-		v.logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Success, Model: model}, "LLM verified: %s", result.Reason)
+		v.logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Success, Model: model}, "%s", result.Reason)
 	} else {
 		v.logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Error, Model: model}, "LLM verification rejected: %s", result.Details)
 	}
 
 	return result, model
+}
+
+func (v *Verifier) inconclusive(model, cause string) verify.Result {
+	v.logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Error, Model: model}, "LLM verification inconclusive: %s", cause)
+	return verify.Result{Passed: false, Inconclusive: true, Reason: "LLM verification inconclusive: " + cause}
 }
 
 // verifyModel returns the model for the given 1-indexed attempt number.

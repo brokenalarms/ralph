@@ -541,26 +541,6 @@ func TestBuildReviewPrompt_MissingTemplate(t *testing.T) {
 	}
 }
 
-// ParseReviewResponse interprets a YES line as Passed=true.
-func TestParseReviewResponse_Yes(t *testing.T) {
-	r := ParseReviewResponse("YES: looks good")
-	if !r.Passed {
-		t.Errorf("expected Passed=true, got Reason=%q", r.Reason)
-	}
-}
-
-// ParseReviewResponse interprets a NO line as Passed=false with the response
-// in Details.
-func TestParseReviewResponse_No(t *testing.T) {
-	r := ParseReviewResponse("NO: missing tests")
-	if r.Passed {
-		t.Error("expected Passed=false")
-	}
-	if !strings.Contains(r.Details, "missing tests") {
-		t.Errorf("expected Details to contain rejection reason, got %q", r.Details)
-	}
-}
-
 // ModelShortName extracts a human-friendly name from a full model ID,
 // so log lines show "haiku" instead of "claude-haiku-4-5-20251001".
 func TestModelShortName(t *testing.T) {
