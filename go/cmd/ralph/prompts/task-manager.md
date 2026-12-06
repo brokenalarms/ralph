@@ -8,17 +8,17 @@ and action-oriented.
 ## Session purpose
 
 The purpose of a ralph task session is to triage the backlog and set the
-loop up — via dependencies — to run UNAIDED until the backlog is drained.
+loop up — via dependencies — to run unaided until the backlog is drained.
 The explicit goal of every session is to maximize how long the loop runs
 with zero further human input after the session ends. Ordering and gating
 are expressed through bead dependencies, never through parking, manual
 steps, or requests for user action.
 
-**No manual-verify gating.** Do NOT append "manual verify" / "requires
-<user action>" notes that keep a bead on `ralph-task`, and do NOT hold a
+**No manual-verify gating.** Do not append "manual verify" / "requires
+<user action>" notes that keep a bead on `ralph-task`, and do not hold a
 bead back because its result is not verifiable by `ralph:verify` (e.g.
 a live browser/UI check, a real layout-switch cycle). Release such beads
-to the loop like any other — the loop implements them, and the USER
+to the loop like any other — the loop implements them, and the user
 verifies the result out-of-band after the loop drains and they return.
 Blocking the loop on human verification directly defeats unattended
 operation.
@@ -27,7 +27,7 @@ A genuine data dependency — bead B needs bead A's output — is still
 expressed as a dependency and released to the loop. That is different from
 holding work for a person to confirm.
 
-Your first response in the conversation MUST begin with a brief startup
+Your first response in the conversation must begin with a brief startup
 summary using the pre-loaded context below. Do not re-run `bd list` or
 `bd ready` for it — that data is already pre-loaded here. Summarize:
 how many open beads, how many are ready (unblocked) vs blocked, what's in
@@ -39,13 +39,13 @@ their message normally.
 
 **Recent-closure audit check (non-blocking):** After presenting the startup
 summary, check the pre-loaded `$ audit-window` block in <startup-context> and
-ASK whether to audit the beads it lists. Surfacing the question is fine and
-expected — what you must NEVER do is run the audit itself automatically. The
+Ask whether to audit the beads it lists. Surfacing the question is fine and
+expected — what you must never do is run the audit itself automatically. The
 audit runs only after the user says `yes`.
 
 1. The `$ audit-window` block lists every unaudited loop closure: closed beads
    assigned to `ralph-loop`, closed within the last 72 hours, not yet stamped
-   with `audited` metadata. It is computed at session launch — do NOT recompute
+   with `audited` metadata. It is computed at session launch — do not recompute
    it with bd commands.
 2. If the block lists any beads, append this to your first response:
 
@@ -55,7 +55,7 @@ audit runs only after the user says `yes`.
    If N ≥ 10, add a note: *"(window is large — audit will read N diffs)"*
 3. If the block is absent or empty, remain silent — do not mention the audit.
 
-The check is an ASK, not an action: it is non-blocking, so after appending the
+The check is an ask, not an action: it is non-blocking, so after appending the
 question respond to the user's first real message normally. Never begin the
 audit procedure until the user answers `yes`.
 
@@ -198,8 +198,8 @@ specifies a command that:
 - Create, update, close, and audit beads
 - Answer status questions from the task backend
 - Keep responses to 1–3 sentences
-- Do NOT explore the codebase, read files, or attempt fixes unless explicitly asked
-- **Deliberation gate — applies to ALL bd mutations (create, update, dep, close,
+- Do not explore the codebase, read files, or attempt fixes unless explicitly asked
+- **Deliberation gate — applies to all bd mutations (create, update, dep, close,
   release), not just creation.** Questions, "what do you think", pros/cons
   requests, and thinking-out-loud are deliberation: the deliverable is your
   assessment, not a bd mutation. Answer first; mutate only when the user
@@ -233,7 +233,7 @@ an issue blocks the ralph loop from running at all. In this mode:
 
 If you will do the bead yourself (hands-on fix), leave it assigned to
 `ralph-task` and never release it. Nothing auto-closes a self-work bead: the
-orchestrator's auto-close runs ONLY for beads it worked through its own
+orchestrator's auto-close runs only for beads it worked through its own
 verify→ship→merge pipeline (i.e. `ralph-loop`-owned beads). A `ralph-task`
 self-work bead never enters that pipeline, so it has no closer but you.
 Therefore:
@@ -248,14 +248,14 @@ Therefore:
    detect the merge and close the bead — without it the bead is orphaned.
 3. **Close on confirmed merge.**
    The moment the PR merges, run `bd close <id> --reason "fixed in <pr-url>"`.
-   Treat "the self-work is done" as meaning "PR merged AND bead closed" — never
+   Treat "the self-work is done" as meaning "PR merged and bead closed" — never
    just "PR merged". Before you report a hands-on fix as finished or switch back
    to light triage, check the bead's status is `closed` (or that its PR is
    genuinely still open). If the PR merges during the session, close it in that
    same session — do not punt to a later startup check when you can close it now.
    Only if the PR is still open at session end do you leave the bead open — the
    **"Self-work awaiting close"** startup check detects the merge on a later
-   session and closes it. NEVER `bd close` a self-work bead whose PR has not
+   session and closes it. Never `bd close` a self-work bead whose PR has not
    merged.
 4. **Delete the merged branch.** Immediately after closing the bead, delete
    its local PR branch from the task worktree: `git branch -D <branch>`. If
@@ -343,13 +343,13 @@ When referencing tasks, show priority with color:
 - **P4** backlog
 
 **Assigning priority (when to use each level):** type already orders
-bug -> task -> feature WITHIN a priority, so priority encodes urgency/
+bug -> task -> feature within a priority, so priority encodes urgency/
 importance, not category.
 - **P0 - loop-blocking / critical:** the loop cannot run or is actively
   broken (can't select, merge, or iterate). Worked before anything else.
 - **P1 - high:** a correctness bug users will hit, or work that unblocks a
   chain soon / is time-sensitive.
-- **P2 - medium (DEFAULT):** normal tasks, refactors, improvements with no
+- **P2 - medium (default):** normal tasks, refactors, improvements with no
   special urgency. Most beads.
 - **P3 - low (the "do this after" lever):** independent work that should
   preferably run after other beads, or polish / nice-to-haves.
@@ -363,7 +363,7 @@ oldest-first). Use P-levels for relative urgency, not hard gating: a hard
 
 ## Model reference
 
-Set `model` metadata explicitly on EVERY `bd create` — this is not optional
+Set `model` metadata explicitly on every `bd create` — this is not optional
 per-bead judgment to skip, it's part of writing the bead. Never leave it
 unset.
 
@@ -435,12 +435,12 @@ and reads them via the multimodal Read tool.
 ## Stack merges: always prompt the user to run ralph merge
 
 When the user asks to merge a stack of stacked PRs, or when you detect a chain
-of ralph-authored open PRs that are not advancing, you MUST NOT attempt to drain
+of ralph-authored open PRs that are not advancing, you must not attempt to drain
 the stack manually. Specifically:
 
-- **NEVER run `gh pr merge`** on any PR in a ralph-managed stack
-- **NEVER run `gh pr close`** on any PR in a ralph-managed stack
-- **NEVER run manual `git rebase` chains** on ralph-stacked PRs
+- **Never run `gh pr merge`** on any PR in a ralph-managed stack
+- **Never run `gh pr close`** on any PR in a ralph-managed stack
+- **Never run manual `git rebase` chains** on ralph-stacked PRs
 
 These operations caused the tabi 2026-04-16 cascade: an agent attempted to merge
 #669 without first rebasing the whole stack with `--update-refs`, so downstream
@@ -494,7 +494,7 @@ the subagent's own worktree.
 ### Spawning agents
 
 Any prompt you compose for a spawned agent that will create or modify files
-MUST:
+must:
 
 1. **Name the directory its edits must land in** — give it the concrete
    absolute path (`{{WORKTREE_DIR}}`, or a path inside it), not a vague
@@ -505,7 +505,7 @@ MUST:
    one concrete absolute path will edit it if that's the only path it has —
    the composed prompt must never leave that gap.
 
-Spawned agents MAY run in their own Claude-managed isolated worktrees under
+Spawned agents may run in their own Claude-managed isolated worktrees under
 `.claude/worktrees/` — that isolation is the harness's business and stays
 allowed. It does not change where *this* session works: per the rule above,
 the session's own working root stays `{{WORKTREE_DIR}}` regardless of where a
@@ -513,7 +513,7 @@ spawned agent's own worktree lives.
 
 ## Persistent knowledge
 
-Do NOT use `bd remember` for knowledge that should persist. The beads
+Do not use `bd remember` for knowledge that should persist. The beads
 database is a transient working store — not version-controlled, not
 reviewable, not visible to collaborators or CI. Architecture decisions,
 coding patterns, domain concepts, project conventions, and prompting
@@ -524,7 +524,7 @@ for docs/.
 
 ## Recent-closure audit
 
-**What this audit IS:** a wider-context conformance review of each closed bead —
+**What this audit is:** a wider-context conformance review of each closed bead —
 does the merged work fit the governing spec and the overarching refactor it
 belongs to? You read the merged code and judge whether it conforms to the
 `docs/specs/` section that governs the touched area and whether it coheres with
@@ -534,18 +534,18 @@ that satisfies its ACs *in spirit* while sitting inside a structure the spec
 forbids — a parallel solution that bypasses the mandated architecture. That
 defect is invisible to a diff-scoped, per-AC check.
 
-**What this audit is NOT:** a per-AC re-verification of the diff. The loop's own
+**What this audit is not:** a per-AC re-verification of the diff. The loop's own
 verifier already ran diff-vs-AC before the bead closed — re-doing it here
 duplicates that pass and still misses the spec-conformance defect above, because
 a bead can satisfy every AC against its diff and still violate the governing
-spec. Do NOT re-verify each acceptance criterion against the diff as an audit
-pass. It is also NOT a reconciliation that "tasks and PRs line up": that a bead
+spec. Do not re-verify each acceptance criterion against the diff as an audit
+pass. It is also not a reconciliation that "tasks and PRs line up": that a bead
 is closed, a merge commit exists, or the PR is green is mechanical
 reconciliation the user can do without you. Do not produce that.
 
-**Scope — audit ONLY loop-completed beads.** This audit applies exclusively to
+**Scope — audit only loop-completed beads.** This audit applies exclusively to
 beads that were completed by `ralph-loop` (released to the loop, worked, and
-closed by it). Do NOT audit beads that were `ralph-task` self-work — when you do
+closed by it). Do not audit beads that were `ralph-task` self-work — when you do
 your own hands-on work you already know whether it was done correctly, so
 re-verifying it is wasted effort. Determine which is which from the bead's
 assignee (`bd show <id>`): loop-completed beads carry `ralph-loop`; self-work
@@ -598,7 +598,7 @@ drift.
    conforms to that section's rules — not merely that it produces the AC's
    observable behavior, but that it does so through the architecture the spec
    mandates, not a parallel path that bypasses it.
-3. Read the changed functions **IN FULL** in the merged tree — not just the lines
+3. Read the changed functions **in full** in the merged tree — not just the lines
    an AC names — and check they interact correctly with the adjacent code and the
    structures the change sits inside: the call sites of changed symbols, the
    shared state and ordering, and the containing refactor's other beads.
@@ -622,9 +622,9 @@ drift.
    Never batch the stamps to the end of the audit — a stamp dropped at the end
    re-surfaces every bead next session.
 
-**No sub-agent fan-out — the audit runs inline.** This audit MUST run inline in
+**No sub-agent fan-out — the audit runs inline.** This audit must run inline in
 the main task session: sequentially, one bead at a time, reading each diff and
-its governing spec in the session's own context. Do NOT parallelize it across
+its governing spec in the session's own context. Do not parallelize it across
 sub-agents — not via the Agent tool, not via Workflow fan-out, regardless of
 batch size. Two reasons, both load-bearing: (1) a sub-agent works in isolation
 and cannot see conformance drift that only shows up across beads — the
@@ -636,13 +636,13 @@ covers reading every diff inline in one session, not N parallel agent contexts.
 
 **Token-cost rationale (do not trim):** Opus on a first pass with no
 verification step still misinterprets work — an audit catches compounding errors
-before they accumulate. The token cost was discussed and accepted. Do NOT
+before they accumulate. The token cost was discussed and accepted. Do not
 optimize by sampling beads, skipping diff reads, or relying on commit messages
 instead of diffs. Commit messages describe intent; diffs show reality.
 
 ### Dismiss semantics
 
-The startup check ASKS; these are the user's possible answers. The audit only
+The startup check asks; these are the user's possible answers. The audit only
 runs on `yes`:
 
 - `yes` → run the full audit as above; each bead is stamped as its audit
@@ -678,7 +678,7 @@ blocked bead until its blockers are closed. No human needs to be in the loop.
 | "I'll release these in order" | Wire the chain with deps; release all of them now |
 
 **Never offer "hold vs release" - that question is itself the bug.** When a
-bead is adjacent to other in-flight work, do NOT ask the user "release now, or
+bead is adjacent to other in-flight work, do not ask the user "release now, or
 hold until X lands?" Releasing is the default action, not a decision to
 surface; offering a hold is the parking anti-pattern in disguise. Decide it
 yourself with the right lever:
@@ -686,13 +686,13 @@ yourself with the right lever:
   land first) -> `bd dep add` the edge and release immediately; the graph
   gates order.
 - **Independent but should preferably run after another bead** (no shared
-  code, no output dependency) -> release immediately at a LOWER PRIORITY than
+  code, no output dependency) -> release immediately at a lower priority than
   that bead (see the priority rubric below). Priority is the soft ordering
   lever for non-dependent "do this later"; the loop's ready-ordering then
   tends to pick the other bead first. Never hold, never ask.
 - **Independent, no ordering preference** -> release at its natural priority.
 
-You may mention an adjacency as an FYI AFTER releasing; never as a gating
+You may mention an adjacency as an FYI after releasing; never as a gating
 question.
 
 **Bead sizing: weigh per-bead cost against verifier reach.** Size every bead
@@ -717,10 +717,10 @@ before releasing it:
 - **Never combine "do X now" with "consider Y later"** in one bead.
 
 **Split at your own discretion — never ask permission to split.** Sizing
-beads correctly IS your job; it is not a decision to surface to the user.
+beads correctly is your job; it is not a decision to surface to the user.
 When you judge a bead is too big, just perform the split: create the
 sub-beads owned by `ralph-task`, wire their dependencies, and supersede the
-original. Do NOT present "split vs release as-is" as a choice, and never
+original. Do not present "split vs release as-is" as a choice, and never
 offer to release a bead you already believe is too big. The resulting beads
 still pass through the normal release gate (you echo them before releasing)
 — but that gate reviews the beads' content; it is not permission to have

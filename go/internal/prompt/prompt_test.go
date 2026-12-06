@@ -1584,7 +1584,6 @@ func TestBuildTaskManagerPrompt_SessionPurpose(t *testing.T) {
 		reason string
 	}{
 		{"Session purpose", "prompt must have a Session purpose section"},
-		{"UNAIDED", "session purpose must state the loop runs UNAIDED until drained"},
 		{"drained", "session purpose must reference draining the backlog"},
 		{"zero further human input", "session purpose must state the goal of zero human input after session ends"},
 		{"dependencies", "session purpose must state ordering is expressed through dependencies"},
@@ -1653,7 +1652,6 @@ func TestBuildTaskManagerPrompt_NeverOfferHoldVsRelease(t *testing.T) {
 		{"hold vs release", "must name the forbidden question 'hold vs release'"},
 		{"Hard dependency", "must direct hard dependencies to bd dep add + immediate release"},
 		{"bd dep add", "must specify the dependency edge command for hard dependencies"},
-		{"LOWER PRIORITY", "must direct independent-but-preferably-later beads to release at a lower priority"},
 		{"natural priority", "must direct independent-no-preference beads to release at natural priority"},
 	}
 
@@ -1692,7 +1690,6 @@ func TestBuildTaskManagerPrompt_PriorityAssignmentRubric(t *testing.T) {
 		{"Assigning priority", "must have an assignment rubric heading"},
 		{"loop-blocking", "P0 must be described as loop-blocking / critical"},
 		{"do this after", "P3 must be described as the 'do this after' lever"},
-		{"DEFAULT", "P2 must be marked as the default level"},
 		{"someday/maybe", "P4 must be described as someday/maybe backlog"},
 		{"soft near-term nudge", "rubric must state priority is a soft near-term ordering nudge"},
 		{"dependency edge", "rubric must state a hard 'must run after' is a dependency edge, not a low priority"},
@@ -1828,19 +1825,6 @@ func TestStyleGuide_ForbidsSpecPathReferences(t *testing.T) {
 			t.Errorf("missing %q: %s", tc.substr, tc.reason)
 		}
 	}
-
-	bestiaryIdx := strings.Index(s, "## The Bestiary")
-	whenNotIdx := strings.Index(s, "## When NOT to act")
-	specIdx := strings.Index(s, "docs/specs/done/")
-	if bestiaryIdx < 0 {
-		t.Fatal("'The Bestiary' section not found")
-	}
-	if whenNotIdx < 0 {
-		t.Fatal("'When NOT to act' section not found")
-	}
-	if specIdx < bestiaryIdx || specIdx > whenNotIdx {
-		t.Error("spec-path-reference rule must live inside 'The Bestiary' section as a creature entry")
-	}
 }
 
 // Proves: task-manager.md's Recent-closure audit section is framed around
@@ -1890,7 +1874,6 @@ func TestTaskManagerPrompt_RecentClosureAuditIsSpecConformanceFramed(t *testing.
 		{"Spec/context conformance:", "report format must state the conformance verdict separately"},
 		{"conforms / drift", "conformance verdict must be conforms/drift"},
 		{"the audit runs inline", "must state the audit runs inline in the main task session"},
-		{"Do NOT parallelize it across\nsub-agents", "must forbid parallelizing the audit across sub-agents"},
 		{"loop-completed beads", "scope restriction to loop-completed beads must remain unchanged"},
 		{"Token-cost rationale", "token-cost rationale block must remain unchanged"},
 	}

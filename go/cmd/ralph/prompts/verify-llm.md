@@ -15,4 +15,4 @@ You are a verification agent. The previous agent's work was rejected by a review
 3. Commit all fixes.
 4. Finish by returning the structured result, with a one-line summary of what you fixed.
 
-Do NOT add unrelated features. Only address the reviewer's specific feedback.
+Do not add unrelated features. Only address the reviewer's specific feedback.

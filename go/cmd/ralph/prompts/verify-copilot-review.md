@@ -21,4 +21,4 @@ comments.
 
 Commit before finishing — the orchestrator checks HEAD after your session ends, so uncommitted work is lost.
 
-Do NOT add new features. Only address the review comments.
+Do not add new features. Only address the review comments.
