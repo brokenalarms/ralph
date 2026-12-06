@@ -74,14 +74,22 @@ type taskStartupChecks struct {
 	testCommandMissing bool
 }
 
+type taskStartupInput struct {
+	Backend      tasks.Backend
+	PRs          prStateSource
+	ConfigVerify string
+	ProjectDir   string
+	Log          *logging.Logger
+}
+
 // taskStartupContext closes merged-but-open beads first, so the open and
 // ready lists preloaded afterwards already reflect those closures.
-func taskStartupContext(ctx context.Context, backend tasks.Backend, prs prStateSource, configVerify, projectDir string, log *logging.Logger) string {
+func taskStartupContext(ctx context.Context, in taskStartupInput) string {
 	checks := taskStartupChecks{
-		closedMerged:       closeMergedBeads(ctx, backend, prs, log),
-		testCommandMissing: verify.DetectTestCommand(configVerify, projectDir) == nil,
+		closedMerged:       closeMergedBeads(ctx, in.Backend, in.PRs, in.Log),
+		testCommandMissing: verify.DetectTestCommand(in.ConfigVerify, in.ProjectDir) == nil,
 	}
-	return preloadTaskContext(backend, checks, log)
+	return preloadTaskContext(in.Backend, checks, in.Log)
 }
 
 // formatVerifyCommand renders the "$ verify-command" startup context block
