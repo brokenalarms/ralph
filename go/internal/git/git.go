@@ -364,6 +364,8 @@ func (r *repo) assertWorktreeReady() error {
 	return nil
 }
 
+const taskWorktreeDirPrefix = "ralph-task-"
+
 // SetupTaskWorktree creates a per-instance git worktree for `ralph task`.
 // Uses a unique branch (`ralph/task/YYYYMMDD-NN`) and dir
 // (`.ralph/worktrees/ralph-task-YYYYMMDD-NN`) per invocation so it can
@@ -407,7 +409,7 @@ func (r *repo) SetupTaskWorktree(ctx context.Context) error {
 	runSeq := 1
 	for {
 		candidateBranch := TaskBranchName(today, runSeq)
-		candidateDir := filepath.Join(worktreeRoot, fmt.Sprintf("ralph-task-%s-%02d", today, runSeq))
+		candidateDir := filepath.Join(worktreeRoot, fmt.Sprintf("%s%s-%02d", taskWorktreeDirPrefix, today, runSeq))
 
 		branchExists := r.refExists(r.projectDir, candidateBranch)
 		registeredWT := r.findWorktreeForBranch(r.projectDir, candidateBranch)
@@ -431,7 +433,7 @@ func (r *repo) SetupTaskWorktree(ctx context.Context) error {
 	}
 
 	candidateBranch := TaskBranchName(today, runSeq)
-	candidateDir := filepath.Join(worktreeRoot, fmt.Sprintf("ralph-task-%s-%02d", today, runSeq))
+	candidateDir := filepath.Join(worktreeRoot, fmt.Sprintf("%s%s-%02d", taskWorktreeDirPrefix, today, runSeq))
 
 	defaultBranch := r.baseBranch
 	r.gitCmdCtx(ctx, r.projectDir, "fetch", "--prune", "origin")
@@ -1004,6 +1006,29 @@ func (r *repo) RemoveWorktreeForBranch(branch string) {
 		r.logger.Emit(logging.Opts{Domain: logging.Git, Level: logging.Warn},
 			"Failed to delete local branch %s: %v", branch, err)
 	}
+}
+
+// removeMergedBranchWorktree cleans up after a merged PR, removing only a
+// worktree the loop owns. A `ralph task` session's worktree and any worktree
+// outside ralph's worktree root may still be in use, so they and their branch
+// are left for their owner to tear down.
+func (r *repo) removeMergedBranchWorktree(branch string) {
+	worktreeDir := r.findWorktreeForBranch(r.projectDir, branch)
+	if worktreeDir != "" && !r.isLoopOwnedWorktree(worktreeDir) {
+		r.logger.Emit(logging.Opts{Domain: logging.Git},
+			"Leaving worktree %s for merged branch %s — not owned by the loop", worktreeDir, branch)
+		return
+	}
+	r.RemoveWorktreeForBranch(branch)
+}
+
+func (r *repo) isLoopOwnedWorktree(worktreeDir string) bool {
+	worktreeRoot, err := r.resolveWorktreeRoot()
+	if err != nil {
+		return false
+	}
+	return hasPathPrefix(worktreeDir, worktreeRoot) &&
+		!strings.HasPrefix(filepath.Base(worktreeDir), taskWorktreeDirPrefix)
 }
 
 // TagTaskStart creates a lightweight git tag marking the start of a task iteration.
