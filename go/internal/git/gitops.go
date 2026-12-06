@@ -317,7 +317,7 @@ func (r *repo) PRDiffForRef(ctx context.Context, externalRef string) string {
 	if !gh.Available() {
 		return ""
 	}
-	prNumber := parsePRNumber(externalRef)
+	prNumber := PRNumberFromRef(externalRef)
 	if prNumber == 0 {
 		return ""
 	}

@@ -30,6 +30,13 @@ type OpenTaskInfo struct {
 	Metadata map[string]string
 }
 
+// ExternalRefTask is an open bead linked to an external reference (a PR URL).
+type ExternalRefTask struct {
+	ID          string
+	Title       string
+	ExternalRef string
+}
+
 // SkippedTaskInfo is an open bead the loop skipped, awaiting triage.
 type SkippedTaskInfo struct {
 	ID     string
@@ -163,6 +170,11 @@ type Backend interface {
 	// ListOpenByAssignee returns OpenTaskInfo for every open issue assigned
 	// to assignee, with metadata — the input to the skipped-bead triage list.
 	ListOpenByAssignee(assignee string) ([]OpenTaskInfo, error)
+
+	// ListOpenWithExternalRef returns every status=open issue (never
+	// in_progress) that carries an external reference — the input to the
+	// merged-but-open close check.
+	ListOpenWithExternalRef() ([]ExternalRefTask, error)
 
 	// SetMetadata sets a custom metadata key-value pair on a task.
 	SetMetadata(id, key, value string) error

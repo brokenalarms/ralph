@@ -420,13 +420,14 @@ func (b *BD) countByStatus(status string) (int, error) {
 }
 
 type bdIssue struct {
-	ID       string                     `json:"id"`
-	Title    string                     `json:"title"`
-	Priority *int                       `json:"priority,omitempty"`
-	Type     string                     `json:"type,omitempty"`
-	Status   string                     `json:"status,omitempty"`
-	Assignee string                     `json:"assignee,omitempty"`
-	Metadata map[string]json.RawMessage `json:"metadata,omitempty"`
+	ID          string                     `json:"id"`
+	Title       string                     `json:"title"`
+	Priority    *int                       `json:"priority,omitempty"`
+	Type        string                     `json:"type,omitempty"`
+	Status      string                     `json:"status,omitempty"`
+	Assignee    string                     `json:"assignee,omitempty"`
+	ExternalRef string                     `json:"external_ref,omitempty"`
+	Metadata    map[string]json.RawMessage `json:"metadata,omitempty"`
 }
 
 // nonExecutableBDTypes lists bd issue types that are containers or metadata
@@ -946,6 +947,27 @@ func (b *BD) ListOpenByAssignee(assignee string) ([]OpenTaskInfo, error) {
 			continue
 		}
 		result = append(result, OpenTaskInfo{ID: it.ID, Title: it.Title, Metadata: metadataToStrings(it.Metadata)})
+	}
+	return result, nil
+}
+
+// ListOpenWithExternalRef returns every open issue with a non-empty
+// external_ref via bd list --status=open --json --limit=0.
+func (b *BD) ListOpenWithExternalRef() ([]ExternalRefTask, error) {
+	out, err := b.runner().Run(b.ctx(), b.ProjectDir, "list", "--status=open", "--json", "--limit=0")
+	if err != nil {
+		return nil, err
+	}
+	var items []bdIssue
+	if jsonErr := json.Unmarshal([]byte(out), &items); jsonErr != nil {
+		return nil, jsonErr
+	}
+	var result []ExternalRefTask
+	for _, it := range items {
+		if it.ID == "" || it.ExternalRef == "" {
+			continue
+		}
+		result = append(result, ExternalRefTask{ID: it.ID, Title: it.Title, ExternalRef: it.ExternalRef})
 	}
 	return result, nil
 }
