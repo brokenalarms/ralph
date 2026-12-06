@@ -420,12 +420,13 @@ func (b *BD) countByStatus(status string) (int, error) {
 }
 
 type bdIssue struct {
-	ID       string `json:"id"`
-	Title    string `json:"title"`
-	Priority *int   `json:"priority,omitempty"`
-	Type     string `json:"type,omitempty"`
-	Status   string `json:"status,omitempty"`
-	Assignee string `json:"assignee,omitempty"`
+	ID       string                     `json:"id"`
+	Title    string                     `json:"title"`
+	Priority *int                       `json:"priority,omitempty"`
+	Type     string                     `json:"type,omitempty"`
+	Status   string                     `json:"status,omitempty"`
+	Assignee string                     `json:"assignee,omitempty"`
+	Metadata map[string]json.RawMessage `json:"metadata,omitempty"`
 }
 
 // nonExecutableBDTypes lists bd issue types that are containers or metadata
@@ -718,20 +719,20 @@ func (b *BD) SkipTask(id string, reason SkipReason, detail string) error {
 	if _, err := b.runner().Run(b.ctx(), b.ProjectDir, "update", id, "--status=open", "--assignee="+config.TaskAssignee); err != nil {
 		return err
 	}
-	if err := b.SetMetadata(id, "skip_reason", string(reason)); err != nil {
+	if err := b.SetMetadata(id, MetaSkipReason, string(reason)); err != nil {
 		return err
 	}
 	if detail != "" {
-		if err := b.SetMetadata(id, "skip_detail", detail); err != nil {
+		if err := b.SetMetadata(id, MetaSkipDetail, detail); err != nil {
 			return err
 		}
 	}
 	if err := b.SetMetadata(id, "skipped_at", strconv.FormatInt(time.Now().Unix(), 10)); err != nil {
 		return err
 	}
-	skipCount, _ := b.GetMetadata(id, "skip_count")
+	skipCount, _ := b.GetMetadata(id, MetaSkipCount)
 	count, _ := strconv.Atoi(skipCount)
-	if err := b.SetMetadata(id, "skip_count", strconv.Itoa(count+1)); err != nil {
+	if err := b.SetMetadata(id, MetaSkipCount, strconv.Itoa(count+1)); err != nil {
 		return err
 	}
 	comment := string(reason)
@@ -917,22 +918,49 @@ func (b *BD) ListClosed() ([]ClosedTaskInfo, error) {
 			continue
 		}
 		closedAt, _ := time.Parse(time.RFC3339, it.ClosedAt)
-		var metadata map[string]string
-		if len(it.Metadata) > 0 {
-			metadata = make(map[string]string, len(it.Metadata))
-			for k, v := range it.Metadata {
-				metadata[k] = metadataValueToString(v)
-			}
-		}
 		result = append(result, ClosedTaskInfo{
 			ID:       it.ID,
 			Title:    it.Title,
 			Assignee: it.Assignee,
 			ClosedAt: closedAt,
-			Metadata: metadata,
+			Metadata: metadataToStrings(it.Metadata),
 		})
 	}
 	return result, nil
+}
+
+// ListOpenByAssignee returns OpenTaskInfo for every open issue assigned to
+// assignee via bd list --status=open --assignee=<assignee> --json --limit=0.
+func (b *BD) ListOpenByAssignee(assignee string) ([]OpenTaskInfo, error) {
+	out, err := b.runner().Run(b.ctx(), b.ProjectDir, "list", "--status=open", "--assignee="+assignee, "--json", "--limit=0")
+	if err != nil {
+		return nil, err
+	}
+	var items []bdIssue
+	if jsonErr := json.Unmarshal([]byte(out), &items); jsonErr != nil {
+		return nil, jsonErr
+	}
+	result := make([]OpenTaskInfo, 0, len(items))
+	for _, it := range items {
+		if it.ID == "" {
+			continue
+		}
+		result = append(result, OpenTaskInfo{ID: it.ID, Title: it.Title, Metadata: metadataToStrings(it.Metadata)})
+	}
+	return result, nil
+}
+
+// metadataToStrings converts a decoded bd metadata object to string values,
+// returning nil when there is no metadata.
+func metadataToStrings(raw map[string]json.RawMessage) map[string]string {
+	if len(raw) == 0 {
+		return nil
+	}
+	metadata := make(map[string]string, len(raw))
+	for k, v := range raw {
+		metadata[k] = metadataValueToString(v)
+	}
+	return metadata
 }
 
 // metadataValueToString converts a JSON scalar metadata value into its

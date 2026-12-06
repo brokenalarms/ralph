@@ -22,3 +22,10 @@ const (
 	SkipWouldStrandDependents SkipReason = "would_strand_dependents"
 	SkipStagnation            SkipReason = "stagnation"
 )
+
+// Metadata keys SkipTask writes on a skipped bead.
+const (
+	MetaSkipReason = "skip_reason"
+	MetaSkipDetail = "skip_detail"
+	MetaSkipCount  = "skip_count"
+)

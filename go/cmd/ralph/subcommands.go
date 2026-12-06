@@ -710,6 +710,13 @@ func preloadTaskContext(backend tasks.Backend, log *logging.Logger) string {
 		}
 	}
 
+	openOwned, ownedErr := backend.ListOpenByAssignee(config.TaskAssignee)
+	if ownedErr != nil {
+		log.Emit(logging.Opts{Level: logging.Warn}, "bd list %s failed, skipping skipped-beads: %v", config.TaskAssignee, ownedErr)
+	} else if skipped := tasks.SkippedTasks(openOwned); len(skipped) > 0 {
+		parts = append(parts, formatSkippedBeads(skipped))
+	}
+
 	if len(parts) == 0 {
 		return ""
 	}
@@ -726,6 +733,18 @@ func formatAuditWindow(unaudited []tasks.ClosedTaskInfo) string {
 		lines = append(lines, fmt.Sprintf("%s  %s  %s", c.ID, c.ClosedAt.Format(time.RFC3339), c.Title))
 	}
 	return "$ audit-window\n" + strings.Join(lines, "\n")
+}
+
+// formatSkippedBeads renders the skipped-bead triage list as the
+// "$ skipped-beads" startup context block the task-manager prompt's
+// skip-triage check reads.
+func formatSkippedBeads(skipped []tasks.SkippedTaskInfo) string {
+	lines := make([]string, 0, len(skipped)+1)
+	lines = append(lines, fmt.Sprintf("%d skipped beads awaiting triage:", len(skipped)))
+	for _, s := range skipped {
+		lines = append(lines, fmt.Sprintf("%s  skip_reason=%s  skip_count=%d  skip_detail=%s  %s", s.ID, s.Reason, s.Count, s.Detail, s.Title))
+	}
+	return "$ skipped-beads\n" + strings.Join(lines, "\n")
 }
 
 // generateSessionID returns a random v4 UUID formatted as 8-4-4-4-12 hex.

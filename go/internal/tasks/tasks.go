@@ -1,7 +1,10 @@
 // Package tasks defines the task backend interface and the bd implementation.
 package tasks
 
-import "time"
+import (
+	"strconv"
+	"time"
+)
 
 // TaskInfo holds the result of a GetNextTaskInfo call.
 type TaskInfo struct {
@@ -18,6 +21,22 @@ type ClosedTaskInfo struct {
 	Assignee string
 	ClosedAt time.Time
 	Metadata map[string]string
+}
+
+// OpenTaskInfo holds an open bead's identity and metadata.
+type OpenTaskInfo struct {
+	ID       string
+	Title    string
+	Metadata map[string]string
+}
+
+// SkippedTaskInfo is an open bead the loop skipped, awaiting triage.
+type SkippedTaskInfo struct {
+	ID     string
+	Title  string
+	Reason SkipReason
+	Detail string
+	Count  int
 }
 
 // Compactor is implemented by backends whose storage accumulates history that
@@ -141,6 +160,10 @@ type Backend interface {
 	// this is the deterministic input to the recent-closure audit window.
 	ListClosed() ([]ClosedTaskInfo, error)
 
+	// ListOpenByAssignee returns OpenTaskInfo for every open issue assigned
+	// to assignee, with metadata — the input to the skipped-bead triage list.
+	ListOpenByAssignee(assignee string) ([]OpenTaskInfo, error)
+
 	// SetMetadata sets a custom metadata key-value pair on a task.
 	SetMetadata(id, key, value string) error
 
@@ -222,4 +245,26 @@ func UnauditedClosures(closed []ClosedTaskInfo, assignee string, now time.Time, 
 		result = append(result, c)
 	}
 	return result
+}
+
+// SkippedTasks selects the open beads carrying a non-empty skip_reason, the
+// set the task manager triages at startup. A missing or unparseable
+// skip_count reads as 0.
+func SkippedTasks(open []OpenTaskInfo) []SkippedTaskInfo {
+	var skipped []SkippedTaskInfo
+	for _, t := range open {
+		reason := t.Metadata[MetaSkipReason]
+		if reason == "" {
+			continue
+		}
+		count, _ := strconv.Atoi(t.Metadata[MetaSkipCount])
+		skipped = append(skipped, SkippedTaskInfo{
+			ID:     t.ID,
+			Title:  t.Title,
+			Reason: SkipReason(reason),
+			Detail: t.Metadata[MetaSkipDetail],
+			Count:  count,
+		})
+	}
+	return skipped
 }

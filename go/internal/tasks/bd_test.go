@@ -2865,3 +2865,32 @@ func TestBD_CloseTask_PushFailureIsNonFatal(t *testing.T) {
 		t.Error("expected dolt push to be attempted")
 	}
 }
+
+// Proves: ListOpenByAssignee queries open beads for one assignee as JSON and
+// decodes id, title and metadata (string and int values alike), giving the
+// skipped-bead triage list typed input instead of raw bd text.
+func TestBD_ListOpenByAssignee_QueriesAssigneeAndParsesMetadata(t *testing.T) {
+	var capturedArgs []string
+	runner := func(_ context.Context, dir string, args ...string) (string, error) {
+		capturedArgs = args
+		return `[{"id":"ralph-abc","title":"Skipped thing","metadata":{"skip_reason":"stagnation","skip_count":2}},{"id":"ralph-def","title":"Plain"}]`, nil
+	}
+	b := setupBD(t, runner)
+
+	open, err := b.ListOpenByAssignee("ralph-task")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	joined := strings.Join(capturedArgs, " ")
+	if !strings.Contains(joined, "--status=open") || !strings.Contains(joined, "--assignee=ralph-task") || !strings.Contains(joined, "--json") {
+		t.Errorf("expected --status=open --assignee=ralph-task --json in args, got: %v", capturedArgs)
+	}
+	want := []OpenTaskInfo{
+		{ID: "ralph-abc", Title: "Skipped thing", Metadata: map[string]string{"skip_reason": "stagnation", "skip_count": "2"}},
+		{ID: "ralph-def", Title: "Plain"},
+	}
+	if !reflect.DeepEqual(open, want) {
+		t.Errorf("ListOpenByAssignee() = %+v, want %+v", open, want)
+	}
+}
