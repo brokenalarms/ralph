@@ -1,6 +1,9 @@
 # Architecture
 - Read `docs/specs/architecture.md` before any refactoring or architectural work. It describes the target state all changes should move toward.
 
+# Claude Code integration
+- Read `docs/claude-integration.md` before changing how ralph spawns, finishes, resumes or limits Claude agents. It records which CLI behaviors ralph relies on, what ralph deliberately still does itself, and the procedure for refreshing the integration when Claude Code or the models change.
+
 # Git
 - Ralph requires a git repository.
 - Agents commit locally on the branch the orchestrator provides. The orchestrator owns all remote operations: pushing, branch creation, PR creation, and merging.
