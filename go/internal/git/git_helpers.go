@@ -231,6 +231,33 @@ func (r *repo) RecentChangedFiles(n int) string {
 	return r.gitOutput(r.workDir, "diff", "--name-only", fmt.Sprintf("HEAD~%d", n), "HEAD")
 }
 
+// unattendedSSHCommand makes ssh fail instead of prompting for a passphrase
+// or reading it from the macOS keychain, which locks with the screen.
+// IgnoreUnknown must precede UseKeychain so non-Apple ssh builds accept it.
+const unattendedSSHCommand = "ssh -o BatchMode=yes -o IgnoreUnknown=UseKeychain -o UseKeychain=no"
+
+// ValidateUnattendedRemoteAuth refuses an SSH origin that git can only reach
+// interactively or via the keychain: such a remote works at the desk and
+// hangs every later fetch or push on a passphrase prompt once the screen locks.
+func (r *repo) ValidateUnattendedRemoteAuth(ctx context.Context) error {
+	if !isSSHRemoteURL(r.RemoteURL()) {
+		return nil
+	}
+	_, err := r.run().Run(ctx, r.projectDir, "-c", "core.sshCommand="+unattendedSSHCommand, "ls-remote", "origin", "HEAD")
+	if err != nil {
+		return fmt.Errorf("unattended SSH authentication to origin failed: %w — load the key into ssh-agent with ssh-add before starting the loop", err)
+	}
+	return nil
+}
+
+func isSSHRemoteURL(url string) bool {
+	if scheme, _, found := strings.Cut(url, "://"); found {
+		return scheme == "ssh" || scheme == "git+ssh" || scheme == "ssh+git"
+	}
+	host, _, found := strings.Cut(url, ":")
+	return found && host != "" && !strings.Contains(host, "/")
+}
+
 func (r *repo) ValidateRemoteBranch(ctx context.Context) error {
 	branch := r.baseBranch
 	r.gitCmdCtx(ctx, r.projectDir, "fetch", "origin", branch)
