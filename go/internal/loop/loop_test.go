@@ -57,7 +57,7 @@ func newTestVerifier(t *testing.T, cfg Config, logger *logging.Logger, stubs ...
 		PromptsDir:            cfg.Dirs.PromptsDir,
 		RalphDir:              cfg.Dirs.RalphDir,
 		Timeouts:              cfg.Timeouts,
-		TestTimeout:           cfg.TestTimeout,
+		TestIdleTimeout:           cfg.TestIdleTimeout,
 		CompileCheckTimeout:   cfg.CompileCheckTimeout,
 	}, logger, rf, q)
 }

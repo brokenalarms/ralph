@@ -761,11 +761,11 @@ func (r *repo) prTitle(taskID, taskDesc string) string {
 // gating the merge on local test results. Returns nil when tests pass or when no
 // test command is detected — absence of tests is treated as a pass, not a failure.
 func (r *repo) runLocalTestsBeforeMerge(ctx context.Context, prNumber int) error {
-	timeout := r.testTimeout
-	if timeout == 0 {
-		timeout = 5 * time.Minute
+	idleTimeout := r.testIdleTimeout
+	if idleTimeout == 0 {
+		idleTimeout = verify.DefaultTestIdleTimeout
 	}
-	result := verify.RunTests(ctx, timeout, r.configVerify, r.workDir, r.projectDir)
+	result := verify.RunTests(ctx, idleTimeout, r.configVerify, r.workDir, r.projectDir)
 	if result.ScriptMissing {
 		r.logger.Emit(logging.Opts{Domain: logging.CI}, "No test command detected — treating as pass")
 		return nil

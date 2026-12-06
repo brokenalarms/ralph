@@ -121,7 +121,7 @@ post_task = "make build"
 # Tuning — defaults shown
 max_iterations = 0
 calls_per_hour = 80
-test_timeout = "5m"
+test_idle_timeout = "3m"
 working_model = "sonnet"
 verify_model = "haiku"
 verify_escalation_model = "sonnet"

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -152,12 +153,22 @@ func DetectPostTask(dirs ...string) *TestCommand {
 	return detectScript("ralph:post-task", "ralph-post-task", dirs...)
 }
 
+// DefaultTestIdleTimeout is how long the test command may print nothing before
+// ralph treats it as hung. A suite that prints per test goes quiet only for
+// one test's duration, so a few minutes of silence means a hang even on a
+// heavily loaded machine.
+const DefaultTestIdleTimeout = 3 * time.Minute
+
 // RunTests executes the detected test command and returns the result.
 // When configVerify is non-empty it is used as the command instead of detecting
 // ralph:verify scripts. Accepts multiple directories checked in order — the command
 // runs in the first directory where ralph:verify is found. Returns a failure if
 // no ralph:verify command is detected.
-func RunTests(ctx context.Context, timeout time.Duration, configVerify string, dirs ...string) Result {
+//
+// There is no overall time limit: a suite that keeps producing output runs to
+// completion however long it takes. The command is stopped only when it
+// produces no output at all for idleTimeout — a hung test or build step.
+func RunTests(ctx context.Context, idleTimeout time.Duration, configVerify string, dirs ...string) Result {
 	tc := DetectTestCommand(configVerify, dirs...)
 	if tc == nil {
 		return Result{Passed: false, ScriptMissing: true, Reason: "no ralph:verify script found — add a \"ralph:verify\" script to package.json"}
@@ -165,7 +176,7 @@ func RunTests(ctx context.Context, timeout time.Duration, configVerify string, d
 
 	command := strings.TrimRight(tc.Cmd+" "+strings.Join(tc.Args, " "), " ")
 
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, tc.Cmd, tc.Args...)
@@ -186,7 +197,15 @@ func RunTests(ctx context.Context, timeout time.Duration, configVerify string, d
 		}
 	}
 
-	scanner := bufio.NewScanner(stdout)
+	activity := make(chan struct{}, 1)
+	idled := make(chan struct{})
+	go stopWhenIdle(ctx, idleTimeout, activity, func() {
+		close(idled)
+		cancel()
+	})
+
+	scanner := bufio.NewScanner(activityReader{r: stdout, activity: activity})
+	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
 	for scanner.Scan() {
 		tracker.observe(scanner.Text())
 	}
@@ -194,11 +213,11 @@ func RunTests(ctx context.Context, timeout time.Duration, configVerify string, d
 	err := cmd.Wait()
 	if err != nil {
 		reason := fmt.Sprintf("test suite failed: %v", err)
-		details := lastNLines(tracker.allOutput(), 30)
-		if ctx.Err() == context.DeadlineExceeded {
+		details := lastNLines(CollapsePassingTests(tracker.allOutput()), 30)
+		if wasIdle(idled) {
 			reason = fmt.Sprintf(
-				"test suite timed out after %s — a test may be hanging. Do not run the full suite; run individual test files to isolate",
-				timeout.Truncate(time.Second),
+				"no test output for %s — a test or build step is hung. Do not run the full suite; run individual test files to isolate",
+				idleTimeout.Truncate(time.Second),
 			)
 			details = tracker.timeoutSummary()
 		}
@@ -461,6 +480,85 @@ func filterFailures(s string) string {
 		}
 		kept = append(kept, line)
 	}
+	return strings.Join(kept, "\n")
+}
+
+// activityReader signals activity on every read that returns output, so the
+// idle watchdog sees progress byte by byte — a dot reporter printing a long
+// run of dots without a newline is still making progress.
+type activityReader struct {
+	r        io.Reader
+	activity chan<- struct{}
+}
+
+func (a activityReader) Read(p []byte) (int, error) {
+	n, err := a.r.Read(p)
+	if n > 0 {
+		select {
+		case a.activity <- struct{}{}:
+		default:
+		}
+	}
+	return n, err
+}
+
+// stopWhenIdle calls onIdle when no activity arrives for idleTimeout, and
+// returns without calling it once ctx is done.
+func stopWhenIdle(ctx context.Context, idleTimeout time.Duration, activity <-chan struct{}, onIdle func()) {
+	timer := time.NewTimer(idleTimeout)
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-activity:
+			timer.Reset(idleTimeout)
+		case <-timer.C:
+			onIdle()
+			return
+		}
+	}
+}
+
+func wasIdle(idled <-chan struct{}) bool {
+	select {
+	case <-idled:
+		return true
+	default:
+		return false
+	}
+}
+
+// CollapsePassingTests rewrites verbose test output for an agent reading a
+// failure: go test -v's "=== RUN/PAUSE/CONT/NAME" lines are dropped and each
+// run of consecutive passing-test lines becomes one line of dots with a
+// count, so the lines around a failure are the failure itself. Failing tests,
+// their output, FAIL lines and panics are kept verbatim.
+func CollapsePassingTests(output string) string {
+	var kept []string
+	passed := 0
+	flush := func() {
+		if passed > 0 {
+			kept = append(kept, fmt.Sprintf("%s (%d passed)", strings.Repeat(".", min(passed, 40)), passed))
+			passed = 0
+		}
+	}
+	for _, line := range strings.Split(output, "\n") {
+		trimmed := strings.TrimSpace(line)
+		switch {
+		case strings.HasPrefix(trimmed, "=== RUN"),
+			strings.HasPrefix(trimmed, "=== PAUSE"),
+			strings.HasPrefix(trimmed, "=== CONT"),
+			strings.HasPrefix(trimmed, "=== NAME"):
+			continue
+		case strings.HasPrefix(trimmed, "--- PASS:"), strings.HasPrefix(trimmed, "--- SKIP:"):
+			passed++
+			continue
+		}
+		flush()
+		kept = append(kept, line)
+	}
+	flush()
 	return strings.Join(kept, "\n")
 }
 

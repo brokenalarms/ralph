@@ -3,7 +3,7 @@
   "version": "0.1.824",
   "description": "Autonomous Claude Code task iteration loop with HTTP control plane",
   "scripts": {
-    "ralph:verify": "cd go && go test ./...",
+    "ralph:verify": "cd go && go test -v ./...",
     "ralph:post-task": "./scripts/sync-and-build.sh"
   },
   "keywords": [

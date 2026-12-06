@@ -539,18 +539,18 @@ var Flags = []FlagDef{
 	},
 	// Test/compile timeouts
 	{
-		Help: "Maximum duration for the ralph:verify test suite", Default: "5m",
-		ConfigKey: "test_timeout",
+		Help: "Stop the ralph:verify test command when it prints nothing for this long; a suite that keeps printing has no overall limit", Default: "3m",
+		ConfigKey: "test_idle_timeout",
 		Kind:      KindDuration,
 		Apply: func(cfg *Config, val string) error {
 			d, err := parseDuration(val)
 			if err != nil {
 				return err
 			}
-			cfg.TestTimeout = d
+			cfg.TestIdleTimeout = d
 			return nil
 		},
-		Read: func(cfg *Config) string { return cfg.TestTimeout.String() },
+		Read: func(cfg *Config) string { return cfg.TestIdleTimeout.String() },
 	},
 	{
 		Help: "Maximum duration for pre-push compile check", Default: "60s",
