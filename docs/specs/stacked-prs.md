@@ -56,8 +56,12 @@ calls `checkLeftoverRalphPRs` (`go/cmd/ralph/leftover_prs.go`) exactly once
 per loop start.
 
 1. List open PRs (`gm.ListOpenPRs`) and filter to ralph-authored ones still
-   open from a prior run (`git.LeftoverRalphPRs`). None found → proceed with
-   no prompt.
+   open from a prior run (`git.LeftoverRalphPRs`), then keep only the PRs the
+   loop owns (`loopOwnedPRs`): a PR is owned when a bead of any status
+   assigned to `ralph-loop` links it by external-ref
+   (`tasks.Backend.ListExternalRefs`). Task-manager PRs and PRs with no bead
+   are logged as not owned and left alone; if ownership cannot be read, every
+   PR is left alone. None owned → proceed with no prompt.
 2. **Lone-leftover merge retry**: if exactly one leftover PR exists and its
    base is the default branch, `retryLoneLeftoverMerge` re-runs the
    CI-aware squash-merge (`gm.MergeStack`) for it before any prompt. Such a

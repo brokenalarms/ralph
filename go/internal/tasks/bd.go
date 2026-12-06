@@ -972,6 +972,27 @@ func (b *BD) ListOpenWithExternalRef() ([]ExternalRefTask, error) {
 	return result, nil
 }
 
+// ListExternalRefs returns every issue of any status with a non-empty
+// external_ref via bd list --all --json --limit=0.
+func (b *BD) ListExternalRefs() ([]ExternalRefInfo, error) {
+	out, err := b.runner().Run(b.ctx(), b.ProjectDir, "list", "--all", "--json", "--limit=0")
+	if err != nil {
+		return nil, err
+	}
+	var items []bdIssue
+	if jsonErr := json.Unmarshal([]byte(out), &items); jsonErr != nil {
+		return nil, jsonErr
+	}
+	var result []ExternalRefInfo
+	for _, it := range items {
+		if it.ID == "" || it.ExternalRef == "" {
+			continue
+		}
+		result = append(result, ExternalRefInfo{ID: it.ID, Assignee: it.Assignee, ExternalRef: it.ExternalRef})
+	}
+	return result, nil
+}
+
 // metadataToStrings converts a decoded bd metadata object to string values,
 // returning nil when there is no metadata.
 func metadataToStrings(raw map[string]json.RawMessage) map[string]string {

@@ -3,12 +3,31 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/brokenalarms/ralph/internal/config"
 	"github.com/brokenalarms/ralph/internal/git"
 	"github.com/brokenalarms/ralph/internal/logging"
+	"github.com/brokenalarms/ralph/internal/tasks"
+	"github.com/brokenalarms/ralph/internal/testutil"
 )
+
+// loopOwnsPRs returns a backend whose beads, assigned to the loop, link each
+// given PR number — the fixture that makes those PRs the loop's to handle.
+func loopOwnsPRs(numbers ...int) *testutil.StubBackend {
+	refs := make([]tasks.ExternalRefInfo, 0, len(numbers))
+	for _, n := range numbers {
+		refs = append(refs, tasks.ExternalRefInfo{
+			ID:          fmt.Sprintf("ralph-%d", n),
+			Assignee:    config.LoopAssignee,
+			ExternalRef: fmt.Sprintf("https://github.com/o/r/pull/%d", n),
+		})
+	}
+	return &testutil.StubBackend{ExternalRefs: refs}
+}
 
 // No leftover open ralph PRs: checkLeftoverRalphPRs returns immediately with
 // no prompt output and no state mutation — startup is unchanged (AC #6).
@@ -17,7 +36,7 @@ func TestCheckLeftoverRalphPRs_NoLeftover_NoPromptNoChange(t *testing.T) {
 	var out strings.Builder
 	log := logging.NewWithWriter(&out)
 
-	adopt, ok := checkLeftoverRalphPRs(context.Background(), gm, "/project", true, false, &out, strings.NewReader(""), log)
+	adopt, ok := checkLeftoverRalphPRs(context.Background(), gm, loopOwnsPRs(1200, 1240, 1241), "/project", true, false, &out, strings.NewReader(""), log)
 
 	if !ok {
 		t.Fatal("expected ok=true when no leftover PRs")
@@ -47,7 +66,7 @@ func TestCheckLeftoverRalphPRs_NonInteractive_DefaultsFreshWithWarning(t *testin
 	log := logging.NewWithWriter(&logBuf)
 
 	// interactive=false — must not read r at all (nil-safe reader unused).
-	adopt, ok := checkLeftoverRalphPRs(context.Background(), gm, "/project", false, false, &out, strings.NewReader(""), log)
+	adopt, ok := checkLeftoverRalphPRs(context.Background(), gm, loopOwnsPRs(1200, 1240, 1241), "/project", false, false, &out, strings.NewReader(""), log)
 
 	if !ok {
 		t.Fatal("expected ok=true (non-interactive never blocks)")
@@ -79,7 +98,7 @@ func TestCheckLeftoverRalphPRs_AnswerY_AdoptsNewestBranch(t *testing.T) {
 	var out strings.Builder
 	log := logging.NewWithWriter(&strings.Builder{})
 
-	adopt, ok := checkLeftoverRalphPRs(context.Background(), gm, "/project", true, false, &out, strings.NewReader("y\n"), log)
+	adopt, ok := checkLeftoverRalphPRs(context.Background(), gm, loopOwnsPRs(1200, 1240, 1241), "/project", true, false, &out, strings.NewReader("y\n"), log)
 
 	if !ok {
 		t.Fatal("expected ok=true")
@@ -108,7 +127,7 @@ func TestCheckLeftoverRalphPRs_AnswerN_FreshFromMain(t *testing.T) {
 	var logBuf strings.Builder
 	log := logging.NewWithWriter(&logBuf)
 
-	adopt, ok := checkLeftoverRalphPRs(context.Background(), gm, "/project", true, false, &out, strings.NewReader("n\n"), log)
+	adopt, ok := checkLeftoverRalphPRs(context.Background(), gm, loopOwnsPRs(1200, 1240, 1241), "/project", true, false, &out, strings.NewReader("n\n"), log)
 
 	if !ok {
 		t.Fatal("expected ok=true")
@@ -137,7 +156,7 @@ func TestCheckLeftoverRalphPRs_PromptStatesBothOutcomesBeforeAsking(t *testing.T
 	var out strings.Builder
 	log := logging.NewWithWriter(&strings.Builder{})
 
-	checkLeftoverRalphPRs(context.Background(), gm, "/project", true, false, &out, strings.NewReader("n\n"), log)
+	checkLeftoverRalphPRs(context.Background(), gm, loopOwnsPRs(1200, 1240, 1241), "/project", true, false, &out, strings.NewReader("n\n"), log)
 
 	prompt := out.String()
 	if !strings.Contains(prompt, "y — continue the stack on top of #1241") {
@@ -175,7 +194,7 @@ func TestCheckLeftoverRalphPRs_CtrlC_ExitsCleanly(t *testing.T) {
 	var out strings.Builder
 	log := logging.NewWithWriter(&strings.Builder{})
 
-	adopt, ok := checkLeftoverRalphPRs(ctx, gm, "/project", true, false, &out, strings.NewReader("y\n"), log)
+	adopt, ok := checkLeftoverRalphPRs(ctx, gm, loopOwnsPRs(1200, 1240, 1241), "/project", true, false, &out, strings.NewReader("y\n"), log)
 
 	if ok {
 		t.Fatal("expected ok=false on Ctrl-C")
@@ -208,7 +227,7 @@ func TestCheckLeftoverRalphPRs_NeverPerformsBranchSetup(t *testing.T) {
 		var out strings.Builder
 		log := logging.NewWithWriter(&strings.Builder{})
 
-		checkLeftoverRalphPRs(context.Background(), gm, "/project", true, false, &out, strings.NewReader(answer), log)
+		checkLeftoverRalphPRs(context.Background(), gm, loopOwnsPRs(1200, 1240, 1241), "/project", true, false, &out, strings.NewReader(answer), log)
 
 		inspector := gm.(git.StubInspector)
 		if got := inspector.GetBranchForTaskCalls(); got != 0 {
@@ -239,7 +258,7 @@ func TestCheckLeftoverRalphPRs_LoneMergeablePR_MergedBeforeAnyPrompt(t *testing.
 	var out strings.Builder
 	log := logging.NewWithWriter(&strings.Builder{})
 
-	adopt, ok := checkLeftoverRalphPRs(context.Background(), gm, "/project", true, false, &out, strings.NewReader("y\n"), log)
+	adopt, ok := checkLeftoverRalphPRs(context.Background(), gm, loopOwnsPRs(1200, 1240, 1241), "/project", true, false, &out, strings.NewReader("y\n"), log)
 
 	if !ok {
 		t.Fatal("expected ok=true after a successful leftover merge")
@@ -283,7 +302,7 @@ func TestCheckLeftoverRalphPRs_LoneMergeFails_FallsBackToPrompt(t *testing.T) {
 	var out strings.Builder
 	log := logging.NewWithWriter(&strings.Builder{})
 
-	adopt, ok := checkLeftoverRalphPRs(context.Background(), gm, "/project", true, false, &out, strings.NewReader("y\n"), log)
+	adopt, ok := checkLeftoverRalphPRs(context.Background(), gm, loopOwnsPRs(1200, 1240, 1241), "/project", true, false, &out, strings.NewReader("y\n"), log)
 
 	if !ok {
 		t.Fatal("expected ok=true")
@@ -313,7 +332,7 @@ func TestCheckLeftoverRalphPRs_LoneMergeMergedNothing_FallsBackToPrompt(t *testi
 	var out strings.Builder
 	log := logging.NewWithWriter(&strings.Builder{})
 
-	adopt, _ := checkLeftoverRalphPRs(context.Background(), gm, "/project", true, false, &out, strings.NewReader("n\n"), log)
+	adopt, _ := checkLeftoverRalphPRs(context.Background(), gm, loopOwnsPRs(1200, 1240, 1241), "/project", true, false, &out, strings.NewReader("n\n"), log)
 
 	if adopt != "" {
 		t.Errorf("expected 'n' to start fresh, got %q", adopt)
@@ -341,7 +360,7 @@ func TestCheckLeftoverRalphPRs_StackOfTwo_NoMergeAttempted(t *testing.T) {
 	var out strings.Builder
 	log := logging.NewWithWriter(&strings.Builder{})
 
-	adopt, ok := checkLeftoverRalphPRs(context.Background(), gm, "/project", true, false, &out, strings.NewReader("y\n"), log)
+	adopt, ok := checkLeftoverRalphPRs(context.Background(), gm, loopOwnsPRs(1200, 1240, 1241), "/project", true, false, &out, strings.NewReader("y\n"), log)
 
 	if !ok {
 		t.Fatal("expected ok=true")
@@ -373,7 +392,7 @@ func TestCheckLeftoverRalphPRs_LonePRNotBasedOnDefaultBranch_NoMergeAttempted(t 
 	var out strings.Builder
 	log := logging.NewWithWriter(&strings.Builder{})
 
-	checkLeftoverRalphPRs(context.Background(), gm, "/project", true, false, &out, strings.NewReader("n\n"), log)
+	checkLeftoverRalphPRs(context.Background(), gm, loopOwnsPRs(1200, 1240, 1241), "/project", true, false, &out, strings.NewReader("n\n"), log)
 
 	if got := gm.(git.StubInspector).GetMergeStackCalls(); got != 0 {
 		t.Errorf("expected no merge attempt for a PR based off a non-default branch, got %d", got)
@@ -399,7 +418,7 @@ func TestCheckLeftoverRalphPRs_NonInteractive_LoneMergeablePRMerged(t *testing.T
 	var logBuf strings.Builder
 	log := logging.NewWithWriter(&logBuf)
 
-	adopt, ok := checkLeftoverRalphPRs(context.Background(), gm, "/project", false, false, &out, strings.NewReader(""), log)
+	adopt, ok := checkLeftoverRalphPRs(context.Background(), gm, loopOwnsPRs(1200, 1240, 1241), "/project", false, false, &out, strings.NewReader(""), log)
 
 	if !ok || adopt != "" {
 		t.Fatalf("expected fresh-from-main after merge, got adopt=%q ok=%v", adopt, ok)
@@ -409,5 +428,110 @@ func TestCheckLeftoverRalphPRs_NonInteractive_LoneMergeablePRMerged(t *testing.T
 	}
 	if strings.Contains(logBuf.String(), "remain open and unmerged") {
 		t.Errorf("expected no leftover warning after the PR merged, got: %q", logBuf.String())
+	}
+}
+
+// A lone ralph/ PR based on main whose bead belongs to the task manager, and
+// one with no bead at all, are neither merged nor offered for adoption at
+// loop start — the loop only touches PRs it shipped — and each is logged once
+// as not owned by the loop.
+func TestCheckLeftoverRalphPRs_ForeignPRs_LeftAlone(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		backend *testutil.StubBackend
+	}{
+		{"bead assigned to ralph-task", &testutil.StubBackend{ExternalRefs: []tasks.ExternalRefInfo{
+			{ID: "ralph-abc", Assignee: config.TaskAssignee, ExternalRef: "https://github.com/o/r/pull/879"},
+		}}},
+		{"no bead", &testutil.StubBackend{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			gm := git.NewStub(git.StubRepoConfig{
+				MergeStackResult: git.MergeStackResult{MergedCount: 1, TotalPRs: 1},
+				GitHub: git.StubGitHubConfig{
+					Available: true,
+					PRs:       []git.StubPR{{Number: 879, Branch: "ralph/claude-integration-record", Base: "main", State: git.PRStateOpen}},
+				},
+			})
+			var out strings.Builder
+			var logBuf strings.Builder
+			log := logging.NewWithWriter(&logBuf)
+
+			adopt, ok := checkLeftoverRalphPRs(context.Background(), gm, tc.backend, "/project", true, false, &out, strings.NewReader("y\n"), log)
+
+			if !ok || adopt != "" {
+				t.Errorf("expected fresh start (adopt=\"\", ok=true), got adopt=%q ok=%v", adopt, ok)
+			}
+			inspector := gm.(git.StubInspector)
+			if got := inspector.GetMergeStackCalls(); got != 0 {
+				t.Errorf("expected no MergeStack call for a foreign PR, got %d", got)
+			}
+			if got := inspector.GetAdoptedStackBranch(); got != "" {
+				t.Errorf("expected SetAdoptedStackBranch not called, got %q", got)
+			}
+			if out.Len() != 0 {
+				t.Errorf("expected no adopt prompt, got: %q", out.String())
+			}
+			notice := "Open PR #879 (ralph/claude-integration-record) is not owned by the loop"
+			if got := strings.Count(logBuf.String(), notice); got != 1 {
+				t.Errorf("expected foreign PR logged once, got %d in: %q", got, logBuf.String())
+			}
+		})
+	}
+}
+
+// When bead ownership cannot be read, no PR is merged or adopted — unknown
+// ownership never authorizes a merge — and a warning says why.
+func TestCheckLeftoverRalphPRs_OwnershipLookupFails_NothingMergedOrAdopted(t *testing.T) {
+	gm := git.NewStub(git.StubRepoConfig{
+		MergeStackResult: git.MergeStackResult{MergedCount: 1, TotalPRs: 1},
+		GitHub: git.StubGitHubConfig{
+			Available: true,
+			PRs:       []git.StubPR{{Number: 1241, Branch: "ralph/tabi-uael", Base: "main", State: git.PRStateOpen}},
+		},
+	})
+	backend := &testutil.StubBackend{ExternalRefsErr: errors.New("bd unavailable")}
+	var out strings.Builder
+	var logBuf strings.Builder
+	log := logging.NewWithWriter(&logBuf)
+
+	adopt, ok := checkLeftoverRalphPRs(context.Background(), gm, backend, "/project", true, false, &out, strings.NewReader("y\n"), log)
+
+	if !ok || adopt != "" {
+		t.Errorf("expected fresh start (adopt=\"\", ok=true), got adopt=%q ok=%v", adopt, ok)
+	}
+	inspector := gm.(git.StubInspector)
+	if got := inspector.GetMergeStackCalls(); got != 0 {
+		t.Errorf("expected no MergeStack call on unknown ownership, got %d", got)
+	}
+	if got := inspector.GetAdoptedStackBranch(); got != "" {
+		t.Errorf("expected SetAdoptedStackBranch not called, got %q", got)
+	}
+	if !strings.Contains(logBuf.String(), "bd unavailable") {
+		t.Errorf("expected a warning naming the ownership lookup failure, got: %q", logBuf.String())
+	}
+}
+
+// loopOwnedPRs splits PRs by whether a loop-assigned bead links them: a bead
+// assigned elsewhere, no bead, or an external-ref naming no PR leaves the PR
+// foreign.
+func TestLoopOwnedPRs(t *testing.T) {
+	owned := git.PRInfo{Number: 10, Head: "ralph/owned"}
+	otherAssignee := git.PRInfo{Number: 11, Head: "ralph/task-manager"}
+	noBead := git.PRInfo{Number: 12, Head: "ralph/human"}
+	unparseable := git.PRInfo{Number: 13, Head: "ralph/bad-ref"}
+	refs := []tasks.ExternalRefInfo{
+		{ID: "a", Assignee: config.LoopAssignee, ExternalRef: "https://github.com/o/r/pull/10"},
+		{ID: "b", Assignee: config.TaskAssignee, ExternalRef: "https://github.com/o/r/pull/11"},
+		{ID: "c", Assignee: config.LoopAssignee, ExternalRef: "not-a-pr-13"},
+	}
+
+	gotOwned, gotForeign := loopOwnedPRs([]git.PRInfo{owned, otherAssignee, noBead, unparseable}, refs, config.LoopAssignee)
+
+	if !reflect.DeepEqual(gotOwned, []git.PRInfo{owned}) {
+		t.Errorf("owned = %+v, want only #10", gotOwned)
+	}
+	if !reflect.DeepEqual(gotForeign, []git.PRInfo{otherAssignee, noBead, unparseable}) {
+		t.Errorf("foreign = %+v, want #11, #12, #13", gotForeign)
 	}
 }

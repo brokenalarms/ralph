@@ -38,6 +38,8 @@ type StubBackend struct {
 	OpenByAssigneeErr      error                           // when non-nil, ListOpenByAssignee returns this error
 	OpenWithExternalRef    []tasks.ExternalRefTask         // returned by ListOpenWithExternalRef
 	OpenWithExternalRefErr error                           // when non-nil, ListOpenWithExternalRef returns this error
+	ExternalRefs           []tasks.ExternalRefInfo         // returned by ListExternalRefs
+	ExternalRefsErr        error                           // when non-nil, ListExternalRefs returns this error
 }
 
 func (s *StubBackend) Init() error { return nil }
@@ -107,6 +109,10 @@ func (s *StubBackend) ListOpenByAssignee(assignee string) ([]tasks.OpenTaskInfo,
 
 func (s *StubBackend) ListOpenWithExternalRef() ([]tasks.ExternalRefTask, error) {
 	return s.OpenWithExternalRef, s.OpenWithExternalRefErr
+}
+
+func (s *StubBackend) ListExternalRefs() ([]tasks.ExternalRefInfo, error) {
+	return s.ExternalRefs, s.ExternalRefsErr
 }
 
 func (s *StubBackend) Label() string {
