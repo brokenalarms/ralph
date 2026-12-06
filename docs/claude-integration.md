@@ -44,6 +44,7 @@ on haiku; run them from an empty scratch directory with `< /dev/null`.
 | 9 | Spend cap fails typed | probe 3 with `--max-budget-usd 0.0001` | Exit 1; `{"type":"result","subtype":"error_max_budget_usd","is_error":true,"terminal_reason":"budget_exhausted"}` | `budget_exhausted` skip |
 | 10 | Context window size | `jq '.modelUsage' ` on a probe-3 result | `contextWindow` per model | "task too big" handling; bead sizing guidance |
 | 11 | Flags exist | `claude --help` | `--json-schema`, `--resume`, `--effort <low\|medium\|high\|xhigh\|max>`, `--max-budget-usd`, `--fallback-model`, `--setting-sources` | argument construction in `internal/claude`, `internal/agent` |
+| 12 | `disableAllHooks` stops hooks but keeps project instructions | in a scratch project whose `.claude/settings.json` has a SessionStart hook (e.g. `bd prime --hook-json`) and whose CLAUDE.md holds a marker word: `claude --print --setting-sources project --settings '{"disableAllHooks":true}' --model haiku -p 'Quote any marker word from CLAUDE.md and any SessionStart hook output.'` | The hook does not run; CLAUDE.md is still loaded (verified on claude 2.1.311) | `--settings` on iteration/fix runs (`internal/claude`) and verifier queries (`agent.Runner.Query`) |
 
 ## What ralph still does itself, on purpose
 
@@ -56,8 +57,9 @@ Do not "modernize" these away without a reason recorded here.
   the acceptance criteria. The working agent does not grade itself.
 - **Cold fix agent on later fix attempts.** The first fix attempt resumes the
   agent that wrote the code; later attempts get an independent second look.
-- **Hermetic agent context.** `--setting-sources project`, auto-memory off:
-  runs must be reproducible across machines.
+- **Hermetic agent context.** `--setting-sources project`, all hooks
+  disabled, auto-memory off: runs must be reproducible across machines.
+  Interactive task-manager and review sessions keep project hooks.
 - **Auto-compaction disabled** (`DISABLE_AUTO_COMPACT=1`). Overflowing the
   window is treated as "task too big" rather than silently summarized.
 - **Idle and wall-clock watchdogs, rate-limit wait.** The spend cap and model
@@ -104,6 +106,14 @@ Nothing is left open; each decision below is implemented by the bead named.
 - **The iteration agent no longer receives bead-creation guidance.** All 633
   lines of `bead-creation.md` were appended to every iteration prompt, left
   over from when iteration agents could run `bd`. — ralph-4ppi
+
+- **ralph defers to `bd prime` for bd's command reference.** `bd init`
+  installs bd's guidance into every project (a CLAUDE.md / AGENTS.md block and
+  a SessionStart hook running `bd prime --hook-json`), so a parallel copy in
+  ralph's prompts only went stale. The task-manager prompt keeps only ralph's
+  own bd conventions and says ralph's rules win where they differ.
+  Non-interactive agents run with hooks disabled and are told to ignore the
+  Beads block, since the orchestrator owns every bd operation. — ralph-2n7p
 
 ## Refresh procedure
 

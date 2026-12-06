@@ -132,6 +132,12 @@ var IterationAllowedTools = []string{
 	"ToolSearch",
 }
 
+// DisableAllHooksSettings is the --settings value for non-interactive agents.
+// A project hook such as bd's SessionStart `bd prime --hook-json` runs at
+// session start rather than as a tool call, so IterationDisallowedTools cannot
+// stop it from injecting instructions the agent must not follow.
+const DisableAllHooksSettings = `{"disableAllHooks":true}`
+
 // IterationDisallowedTools lists tools the agent must not use.
 // The orchestrator owns all bd and gh operations — the agent must never
 // interact with beads or GitHub directly. Git checkout/branch/push are

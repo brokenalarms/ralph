@@ -931,10 +931,9 @@ func TestBD_ProjectContext_AssemblesAllSections(t *testing.T) {
 	if !strings.Contains(got, "max_iterations") {
 		t.Error("expected ralph config in project context")
 	}
-	// bd prime is intentionally NOT injected: its canned boilerplate carries a
-	// SESSION-CLOSE push mandate and a "use bd remember" directive that
-	// contradict ralph's own agent rules. The structured sections above supply
-	// the live project state the agent actually needs.
+	// bd prime output is never injected: iteration agents must not use bd, and
+	// bd's command reference is bd's own job. The structured sections above
+	// supply the live project state the agent actually needs.
 	if strings.Contains(got, "bd prime output") {
 		t.Error("bd prime output must not be injected into project context")
 	}
