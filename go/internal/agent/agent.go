@@ -115,8 +115,9 @@ func (r *Runner) Query(ctx context.Context, cfg claude.QueryConfig) (json.RawMes
 		return nil, err
 	}
 	// Hermetic context: the LLM verifier is a code agent — load only
-	// repo-committed project settings/CLAUDE.md, never user-global config.
-	args := []string{"--print", "--setting-sources", "project", "--output-format", "json", "--json-schema", cfg.Schema}
+	// repo-committed project settings/CLAUDE.md, never user-global config,
+	// and run no hooks.
+	args := []string{"--print", "--setting-sources", "project", "--settings", claude.DisableAllHooksSettings, "--output-format", "json", "--json-schema", cfg.Schema}
 	if cfg.Model != "" {
 		args = append(args, "--model", cfg.Model)
 	}

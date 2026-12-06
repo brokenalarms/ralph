@@ -680,10 +680,8 @@ func readTaskIDFromState(statePath string) string {
 // task manager can present the startup summary without making tool calls —
 // preventing the response from disrupting user typing.
 //
-// bd prime is deliberately excluded: its canned workflow boilerplate carries a
-// SESSION-CLOSE push mandate (bd dolt push / git push) and a "use bd remember"
-// directive that contradict ralph's own rules, and the task-manager prompt
-// already supplies all of the orchestrator's bd workflow guidance.
+// The preload supplies list/ready/audit data only; bd's command reference is
+// bd's own job, delivered by the session hook `bd init` installs.
 func preloadTaskContext(backend tasks.Backend, closedMerged closedMergedResult, log *logging.Logger) string {
 	var parts []string
 

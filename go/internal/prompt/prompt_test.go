@@ -2044,7 +2044,6 @@ func TestTaskManagerPrompt_CreateUsesMetadataJSONNotSetMetadata(t *testing.T) {
 		substr string
 		reason string
 	}{
-		{`--metadata '{"model":"sonnet"}'` + "` or `" + `--metadata '{"model":"opus"}'` + "` at", "Task backend create bullet must show the --metadata JSON form"},
 		{"Set it with `--metadata '{\"model\":\"sonnet\"}'` (or `{\"model\":\"opus\"}`) on", "Model reference section must show the --metadata JSON form for create"},
 		{"`bd create` has no `--set-metadata` flag, only `bd update` does;", "Model reference section must warn --set-metadata is update-only"},
 		{"`bd update <id> --set-metadata model=sonnet` (or `model=opus`) changes it", "bd update examples must retain the --set-metadata key=value form"},

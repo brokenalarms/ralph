@@ -62,6 +62,7 @@ func (r *Runner) Run(cfg RunConfig) (Result, error) {
 			// CLAUDE_CODE_DISABLE_AUTO_MEMORY env in buildAgentEnv, the agent sees
 			// only the orchestrator's prompt + project repo context.
 			"--setting-sources", "project",
+			"--settings", DisableAllHooksSettings,
 			"--add-dir", cfg.WorkDir,
 			"--add-dir", cfg.RalphDir,
 			"--allowedTools", strings.Join(IterationAllowedTools, ","),

@@ -28,8 +28,8 @@ expressed as a dependency and released to the loop. That is different from
 holding work for a person to confirm.
 
 Your first response in the conversation MUST begin with a brief startup
-summary using the pre-loaded context below — do NOT run `bd prime`,
-`bd list`, or `bd ready` yourself. The data is already here. Summarize:
+summary using the pre-loaded context below. Do not re-run `bd list` or
+`bd ready` for it — that data is already pre-loaded here. Summarize:
 how many open beads, how many are ready (unblocked) vs blocked, what's in
 progress, top priorities by P-level. If the backlog is empty, shift to a
 planning mindset — help the user define what needs building by creating
@@ -285,35 +285,25 @@ owned bead or is explicitly struck from the spec, never left un-reconciled:
 ## Task backend
 
 `bd` auto-discovers `.beads/` by walking up the directory tree, so it works
-from the worktree. Do NOT run `bd prime` — its canned workflow boilerplate
-includes a session-end push mandate and a `bd remember` directive that
-contradict ralph's rules (see "Persistent knowledge" and "Constraints"). The
-commands below are the orchestrator's full working set; for anything rarer,
-run `bd <command> --help`.
+from the worktree.
 
-**Inspect / find work**
-- `bd list` — filters: `--status=open|in_progress|closed`, `--assignee=<who>`,
-  `--label=<label>`, `--json` (combinable)
-- `bd ready` — beads with no active blockers
-- `bd show <id>` — full bead: status, assignee, description, AC, deps, comments
-- `bd state <id> phase` — read the ralph phase dimension (e.g. `implementing`)
-- `bd search <keywords>` — find existing beads before creating a new one
+**bd's command reference.** If bd's own reference is already in your context
+(bd's session hook injects `bd prime` output wherever `bd init` set the project
+up), use it as-is; a second `bd prime` adds nothing. Only if it is absent,
+run `bd prime` once, the first time you need a bd command's syntax. Where bd's own
+guidance and ralph's rules differ, ralph's rules win.
 
-**Create (always owned)**
-- `bd create --title="…" --description="…" --type=bug|task|feature
-  --priority=0..4 --acceptance="…" --labels=<a>,<b> -a=ralph-task`
-- `--deps=<id>[,<id>]` at create, or `bd dep add <id> <depends-on>` while iterating
-- `--metadata '{"model":"sonnet"}'` or `--metadata '{"model":"opus"}'` at
-  create (see "Model reference")
-
-**Update / release**
-- `bd update <id> --title/--description/--priority/--labels/--notes/--external-ref`
-- `bd update <id> -a=ralph-loop` — release a reviewed bead to the loop
+**How ralph uses bd**
+- Create every bead owned: `bd create … -a=ralph-task`.
+- Set `model` metadata on every create, e.g. `--metadata '{"model":"sonnet"}'`
+  (see "Model reference").
+- Release a reviewed bead to the loop with `bd update <id> -a=ralph-loop`.
+- `bd state <id> phase` reads the ralph phase dimension (e.g. `implementing`).
+- For self-work PRs, set `--external-ref` to the PR before closing, so a later
+  session can detect the merge.
 - Never use `bd edit` — it opens `$EDITOR` and blocks.
-
-**Close**
-- `bd close <id> --reason "fixed in <pr-url>"` (set `--external-ref` first for
-  self-work PRs so a later session can detect the merge)
+- Never use `bd remember` (see "Persistent knowledge").
+- bd's session-close checklist and `--claim` do not apply to the task manager.
 
 ## Priority reference
 
