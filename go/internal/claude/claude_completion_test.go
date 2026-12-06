@@ -1,10 +1,15 @@
 package claude
 
 import (
+	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
+
+	"github.com/brokenalarms/ralph/internal/testutil"
 )
 
 // parseCompletion is the only reader of the agent's structured result, so it
@@ -271,5 +276,60 @@ func TestRun_ResumeFailedIsTypedOutcome(t *testing.T) {
 				t.Error("an error result must not report Completed")
 			}
 		})
+	}
+}
+
+// A run ralph kills before the agent finishes (user feedback here) has no
+// structured completion, but its session can still be resumed. The loop needs
+// that session's ID to continue the interrupted iteration, so the result must
+// carry the ID from the run's first stream event.
+func TestRun_KilledRunReportsSessionID(t *testing.T) {
+	dir := t.TempDir()
+	rawLog := filepath.Join(dir, "raw.log")
+	feedbackFile := filepath.Join(dir, "feedback")
+
+	feedbackSent := make(chan struct{})
+	go func() {
+		defer close(feedbackSent)
+		testutil.WaitFor(t, 10*time.Second, "the agent's first stream event", func() bool {
+			data, _ := os.ReadFile(rawLog)
+			return strings.Contains(string(data), "sess-killed")
+		})
+		if err := os.WriteFile(feedbackFile, nil, 0o644); err != nil {
+			t.Error(err)
+		}
+	}()
+
+	runner := Runner{
+		Logger: &testLogger{},
+		CmdFactory: func(cfg RunConfig, raw *os.File) *exec.Cmd {
+			cmd := exec.Command("sh", "-c", `printf '%s\n' "$0"; sleep 5`,
+				`{"type":"system","subtype":"init","cwd":"/work","session_id":"sess-killed"}`)
+			cmd.Dir = cfg.WorkDir
+			cmd.Stdout = raw
+			cmd.Stderr = raw
+			cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+			return cmd
+		},
+	}
+
+	result, err := runner.Run(RunConfig{
+		WorkDir:      dir,
+		RalphDir:     dir,
+		Prompt:       "test",
+		RawLog:       rawLog,
+		PollInterval: 50 * time.Millisecond,
+		FeedbackFile: feedbackFile,
+	})
+	<-feedbackSent
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !result.FeedbackKill || result.Completed {
+		t.Fatalf("expected a feedback-killed, uncompleted run, got %+v", result)
+	}
+	if result.SessionID != "sess-killed" {
+		t.Errorf("SessionID = %q, want sess-killed", result.SessionID)
 	}
 }

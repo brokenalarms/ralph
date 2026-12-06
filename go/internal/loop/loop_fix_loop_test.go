@@ -33,11 +33,12 @@ func (s stubFixCheck) evaluate(context.Context) checkOutcome {
 	return s.outcomes[len(s.outcomes)-1]
 }
 
-// stubFixRunnersConfig configures the runners the verifier creates for fix
+// sequencedRunnerConfig configures a runner double that plays back agent
+// runs: the iteration runner, or the runners the verifier creates for fix
 // agents and resumed iteration sessions. Results are played back one per run
 // in order, the last repeating; with none, every run completes. Every
 // RunConfig a runner receives is appended to Runs.
-type stubFixRunnersConfig struct {
+type sequencedRunnerConfig struct {
 	Results []claude.Result
 	Runs    *[]claude.RunConfig
 }
@@ -45,17 +46,24 @@ type stubFixRunnersConfig struct {
 // newStubFixRunners returns the verifier runner factory for cfg. All runners
 // it creates share one playback position, since the verifier builds a fresh
 // runner per fix-agent run.
-func newStubFixRunners(cfg stubFixRunnersConfig) verifier.RunnerFactoryFunc {
-	shared := &stubFixRunner{cfg: cfg}
+func newStubFixRunners(cfg sequencedRunnerConfig) verifier.RunnerFactoryFunc {
+	shared := newSequencedRunner(cfg)
 	return func() verifier.Runner { return shared }
 }
 
-type stubFixRunner struct {
-	cfg  stubFixRunnersConfig
+func newSequencedRunner(cfg sequencedRunnerConfig) *sequencedRunner {
+	return &sequencedRunner{cfg: cfg}
+}
+
+type sequencedRunner struct {
+	cfg  sequencedRunnerConfig
 	next int
 }
 
-func (s *stubFixRunner) Run(cfg claude.RunConfig) (claude.Result, error) {
+// Run plays back the next result. Like the real runner, a completed run is
+// handed to the caller's OnComplete verification, which decides whether the
+// completion stands.
+func (s *sequencedRunner) Run(cfg claude.RunConfig) (claude.Result, error) {
 	if s.cfg.Runs != nil {
 		*s.cfg.Runs = append(*s.cfg.Runs, cfg)
 	}
@@ -64,12 +72,19 @@ func (s *stubFixRunner) Run(cfg claude.RunConfig) (claude.Result, error) {
 	}
 	i := min(s.next, len(s.cfg.Results)-1)
 	s.next++
-	return s.cfg.Results[i], nil
+	result := s.cfg.Results[i]
+	if result.Completed && cfg.OnComplete != nil {
+		result.OnCompleteUsed = true
+		accepted := cfg.OnComplete(claude.Completion{Outcome: claude.OutcomeChanged, Summary: result.Summary, SessionID: result.SessionID})
+		result.Completed = accepted
+		result.VerificationFailed = !accepted
+	}
+	return result, nil
 }
 
-func (s *stubFixRunner) StopStreaming() {}
+func (s *sequencedRunner) StopStreaming() {}
 
-func (s *stubFixRunner) InjectMessage(_ string) error { return nil }
+func (s *sequencedRunner) InjectMessage(_ string) error { return nil }
 
 const (
 	fixLoopTestWorkingModel = verify.ModelSonnet
@@ -79,7 +94,7 @@ const (
 // newFixLoopTestLoop builds a minimal Loop wired with a stub git module and
 // a verifier whose fix-agent and resumed-session runs are played back and
 // recorded per fixRunners.
-func newFixLoopTestLoop(t *testing.T, gitCfg git.StubRepoConfig, fixRunners stubFixRunnersConfig) *Loop {
+func newFixLoopTestLoop(t *testing.T, gitCfg git.StubRepoConfig, fixRunners sequencedRunnerConfig) *Loop {
 	t.Helper()
 	dir, st := setupTestDir(t)
 	ralphDir := filepath.Join(dir, ".ralph")
@@ -116,7 +131,7 @@ func newFixLoopTestLoop(t *testing.T, gitCfg git.StubRepoConfig, fixRunners stub
 // not skipped — it retries on the next iteration instead.
 func TestRunFixLoop_MovementGuard_AbortsWithoutEvaluatingOrSpawning(t *testing.T) {
 	var runs []claude.RunConfig
-	l := newFixLoopTestLoop(t, git.StubRepoConfig{CommitDroppedFromBranch: true}, stubFixRunnersConfig{Runs: &runs})
+	l := newFixLoopTestLoop(t, git.StubRepoConfig{CommitDroppedFromBranch: true}, sequencedRunnerConfig{Runs: &runs})
 
 	evalCalls := 0
 	passed, skipReason := l.runFixLoop(context.Background(), fixPlan{
@@ -146,7 +161,7 @@ func TestRunFixLoop_MovementGuard_AbortsWithoutEvaluatingOrSpawning(t *testing.T
 // when every check already passes.
 func TestRunFixLoop_ChecksPass_NoSpawn(t *testing.T) {
 	var runs []claude.RunConfig
-	l := newFixLoopTestLoop(t, git.StubRepoConfig{}, stubFixRunnersConfig{Runs: &runs})
+	l := newFixLoopTestLoop(t, git.StubRepoConfig{}, sequencedRunnerConfig{Runs: &runs})
 
 	evalCalls := 0
 	passed, skipReason := l.runFixLoop(context.Background(), fixPlan{
@@ -174,7 +189,7 @@ func TestRunFixLoop_ChecksPass_NoSpawn(t *testing.T) {
 // is a cold fix agent on the fix model.
 func TestRunFixLoop_ExhaustsAttempts_ReturnsFormattedSkipReason(t *testing.T) {
 	var runs []claude.RunConfig
-	l := newFixLoopTestLoop(t, git.StubRepoConfig{}, stubFixRunnersConfig{Runs: &runs})
+	l := newFixLoopTestLoop(t, git.StubRepoConfig{}, sequencedRunnerConfig{Runs: &runs})
 
 	evalCalls := 0
 	passed, skipReason := l.runFixLoop(context.Background(), fixPlan{

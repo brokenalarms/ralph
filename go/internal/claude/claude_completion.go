@@ -103,6 +103,27 @@ func parseCompletion(runLog string) (runEnd, bool) {
 	}}, true
 }
 
+// firstSessionID returns the session ID of the first stream event in a run's
+// raw log that carries one. Every stream-json event names its session, so
+// this identifies the session of a run that never reached a result event.
+func firstSessionID(runLog string) string {
+	scanner := bufio.NewScanner(strings.NewReader(runLog))
+	scanner.Buffer(make([]byte, 0, 64*1024), 64*1024*1024)
+	for scanner.Scan() {
+		line := scanner.Bytes()
+		if len(line) == 0 || line[0] != '{' {
+			continue
+		}
+		var ev struct {
+			SessionID string `json:"session_id"`
+		}
+		if json.Unmarshal(line, &ev) == nil && ev.SessionID != "" {
+			return ev.SessionID
+		}
+	}
+	return ""
+}
+
 // Killed reports whether ralph terminated the run before the agent could
 // finish its turn, in which case any result event is not a completion.
 func (r Result) Killed() bool {

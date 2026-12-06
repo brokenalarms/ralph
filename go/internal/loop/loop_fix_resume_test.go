@@ -51,7 +51,7 @@ func TestRunFixLoop_FirstAttemptResumesIterationSession_SecondIsCold(t *testing.
 	for name, build := range plans {
 		t.Run(name, func(t *testing.T) {
 			var runs []claude.RunConfig
-			l := newFixLoopTestLoop(t, git.StubRepoConfig{}, stubFixRunnersConfig{Runs: &runs})
+			l := newFixLoopTestLoop(t, git.StubRepoConfig{}, sequencedRunnerConfig{Runs: &runs})
 			writeResumeTemplate(t, l)
 
 			evalCalls := 0
@@ -92,7 +92,7 @@ func TestRunFixLoop_FirstAttemptResumesIterationSession_SecondIsCold(t *testing.
 // the plan is exhausted — the resume did not consume the attempt.
 func TestRunFixLoop_FailedResumeFallsBackToColdAgentInSameAttempt(t *testing.T) {
 	var runs []claude.RunConfig
-	l := newFixLoopTestLoop(t, git.StubRepoConfig{}, stubFixRunnersConfig{
+	l := newFixLoopTestLoop(t, git.StubRepoConfig{}, sequencedRunnerConfig{
 		Results: []claude.Result{{ResumeFailed: true}, {Completed: true}},
 		Runs:    &runs,
 	})
@@ -134,7 +134,7 @@ func TestRunFixLoop_FailedResumeFallsBackToColdAgentInSameAttempt(t *testing.T) 
 // loop stops without a skip reason and no second agent is stacked on top.
 func TestRunFixLoop_ResumedSessionNotCompleting_StopsWithoutColdAgent(t *testing.T) {
 	var runs []claude.RunConfig
-	l := newFixLoopTestLoop(t, git.StubRepoConfig{}, stubFixRunnersConfig{
+	l := newFixLoopTestLoop(t, git.StubRepoConfig{}, sequencedRunnerConfig{
 		Results: []claude.Result{{Completed: false}},
 		Runs:    &runs,
 	})
@@ -179,7 +179,7 @@ func TestPostShipFixAgents_NeverResumeASession(t *testing.T) {
 	for name, run := range flows {
 		t.Run(name, func(t *testing.T) {
 			var runs []claude.RunConfig
-			l := newFixLoopTestLoop(t, git.StubRepoConfig{HeadRev: "task-head", HasUncommitted: true}, stubFixRunnersConfig{Runs: &runs})
+			l := newFixLoopTestLoop(t, git.StubRepoConfig{HeadRev: "task-head", HasUncommitted: true}, sequencedRunnerConfig{Runs: &runs})
 
 			run(l, l.cfg.Dirs.WorkDir, filepath.Join(l.cfg.Dirs.RalphDir, "raw.log"))
 
@@ -252,7 +252,7 @@ func TestLoop_RejectedIterationResumesSessionThenFallsBackToColdAgent(t *testing
 				}
 				return approveVerdict("looks good"), nil
 			}},
-			newRunner: newStubFixRunners(stubFixRunnersConfig{Runs: &fixRuns}),
+			newRunner: newStubFixRunners(sequencedRunnerConfig{Runs: &fixRuns}),
 		}),
 		Connectivity: onlineStubConnectivity(),
 	})

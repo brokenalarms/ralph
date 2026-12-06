@@ -109,7 +109,7 @@ type Result struct {
 	OnCompleteUsed     bool      // true if OnComplete ran for this completion
 	VerificationFailed bool      // true if the agent completed but OnComplete rejected it
 	Summary            string    // completion summary from the agent's structured output
-	SessionID          string    // Claude session ID, for resuming the session
+	SessionID          string    // Claude session ID, for resuming the session; set for killed runs too
 }
 
 // IterationAllowedTools lists the Claude Code tools pre-approved for

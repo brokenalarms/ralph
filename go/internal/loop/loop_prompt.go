@@ -129,3 +129,43 @@ func readReflection(ralphDir, taskID, taskName string) string {
 	}
 	return string(data)
 }
+
+// interruptReason is why ralph killed an iteration that was working
+// correctly, worded for the resumed session's message.
+type interruptReason string
+
+const (
+	interruptedByFeedback   interruptReason = "user feedback was added to the issue"
+	interruptedByUsageLimit interruptReason = "a usage limit paused the session"
+)
+
+// resumeInterruptedTemplate is the message sent to an iteration session that
+// is resumed after ralph interrupted it.
+const resumeInterruptedTemplate = "resume-interrupted.md"
+
+// buildResumeInterruptedPrompt renders the message for the interrupted
+// session held in l.taskSessionID, carrying the task's current context — the
+// agent cannot query the backend, and user feedback arrives as issue notes.
+// ok is false when the message cannot be built, in which case the iteration
+// must start cold.
+func (l *Loop) buildResumeInterruptedPrompt(taskID string) (string, bool) {
+	data, err := os.ReadFile(filepath.Join(l.cfg.Dirs.PromptsDir, resumeInterruptedTemplate))
+	if err != nil {
+		l.logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Warn}, "Reading %s: %v", resumeInterruptedTemplate, err)
+		return "", false
+	}
+	taskContext, err := l.taskBackend.GetFullContext(taskID)
+	if err != nil {
+		l.logger.Emit(logging.Opts{Domain: logging.Beads, Level: logging.Warn}, "GetFullContext %s: %v", taskID, err)
+		return "", false
+	}
+	p := strings.ReplaceAll(string(data), "{{INTERRUPT_REASON}}", string(l.taskInterruptReason))
+	return strings.ReplaceAll(p, "{{TASK_CONTEXT}}", taskContext), true
+}
+
+// forgetInterruptedSession drops the session a later run would have resumed,
+// so the next run of the task starts cold.
+func (l *Loop) forgetInterruptedSession() {
+	l.taskSessionID = ""
+	l.taskInterruptReason = ""
+}

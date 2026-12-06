@@ -280,7 +280,9 @@ type Loop struct {
 	taskAttempts            []AttemptEvent // in-memory attempt events for the current task, reset per task
 	taskIdleTimeouts        int            // consecutive idle timeout count for the current task
 	currentTaskID           string         // tracks which task's attempts are in taskAttempts
-	consecutiveNoAgentIters int            // incremented when an iteration ends without invoking the agent; reset on agent invocation
+	taskSessionID           string         // session of the current task's run that ralph interrupted while healthy; the next run resumes it
+	taskInterruptReason     interruptReason
+	consecutiveNoAgentIters int // incremented when an iteration ends without invoking the agent; reset on agent invocation
 	logger                  *logging.Logger
 	connectivity            Connectivity
 	iterationHook           IterationHook
@@ -579,6 +581,7 @@ func (l *Loop) runAgent(ctx context.Context, task taskContext, runIteration int)
 	if taskKey != l.currentTaskID {
 		l.taskAttempts = nil
 		l.taskIdleTimeouts = 0
+		l.forgetInterruptedSession()
 		l.currentTaskID = taskKey
 		l.analyzer.ResetForNewTask()
 	}
@@ -596,7 +599,7 @@ func (l *Loop) runAgent(ctx context.Context, task taskContext, runIteration int)
 	if agentEffort != "" {
 		l.logger.Emit(logging.Opts{Domain: logging.LLM, Model: agentModel}, "Agent effort: %s (%s)", agentEffort, effortSource)
 	}
-	result, runErr := l.runner.Run(claude.RunConfig{
+	runCfg := claude.RunConfig{
 		Ctx:          ctx,
 		WorkDir:      prep.workDir,
 		RalphDir:     l.cfg.Dirs.RalphDir,
@@ -633,7 +636,8 @@ func (l *Loop) runAgent(ctx context.Context, task taskContext, runIteration int)
 			return verified
 		},
 		FeedbackFile: filepath.Join(l.cfg.Dirs.RalphDir, "feedback"),
-	})
+	}
+	result, runErr := l.runResumingInterruptedSession(runCfg)
 
 	runAction := l.handleRunResult(ctx, result, runErr, task.id, task.title, prep.headBefore, runIteration)
 	if runAction != actionProceed {
@@ -666,6 +670,34 @@ func (l *Loop) runAgent(ctx context.Context, task taskContext, runIteration int)
 		action:       actionProceed,
 		agentInvoked: true,
 	}
+}
+
+// runResumingInterruptedSession runs the iteration agent described by cold.
+// When ralph interrupted this task's previous run while it was healthy, the
+// run instead continues that session with the resume message. A session
+// Claude cannot resume attempted nothing, so it is forgotten and the cold run
+// happens here, in the same pass, where no attempt or failed start is counted.
+func (l *Loop) runResumingInterruptedSession(cold claude.RunConfig) (claude.Result, error) {
+	if l.taskSessionID == "" {
+		return l.runner.Run(cold)
+	}
+	sessionID := l.taskSessionID
+	resumePrompt, ok := l.buildResumeInterruptedPrompt(cold.TaskID)
+	if !ok {
+		l.forgetInterruptedSession()
+		return l.runner.Run(cold)
+	}
+	l.logger.Emit(logging.Opts{Domain: logging.LLM, Model: cold.Model}, "Iteration resumes interrupted session %s", sessionID)
+	resumed := cold
+	resumed.ResumeSessionID = sessionID
+	resumed.Prompt = resumePrompt
+	result, err := l.runner.Run(resumed)
+	if !result.ResumeFailed {
+		return result, err
+	}
+	l.forgetInterruptedSession()
+	l.logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Warn, Model: cold.Model}, "Interrupted session %s could not be resumed — starting the iteration cold", sessionID)
+	return l.runner.Run(cold)
 }
 
 // Run executes the full iteration loop. Returns nil on normal completion

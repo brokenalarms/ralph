@@ -713,6 +713,10 @@ func (l *Loop) RunIteration(ctx context.Context, task taskContext, runIteration 
 // loopAction Run() should take. When actionRetry is returned, the caller
 // is responsible for not counting this iteration.
 func (l *Loop) handleRunResult(ctx context.Context, result claude.Result, runErr error, taskID, nextTask, headBefore string, runIteration int) loopAction {
+	// Only the feedback and usage-limit retries below keep a session to
+	// resume: every other outcome either finished the session or left it
+	// suspect, so the next run starts cold.
+	l.forgetInterruptedSession()
 	if runErr != nil {
 		if ctx.Err() != nil {
 			return actionDone
@@ -759,6 +763,7 @@ func (l *Loop) handleRunResult(ctx context.Context, result claude.Result, runErr
 			Analysis: "user_feedback: check bead notes for details",
 		})
 		l.releaseClaimForRetry(taskID)
+		l.taskSessionID, l.taskInterruptReason = result.SessionID, interruptedByFeedback
 		return actionRetry
 	}
 	// Checked before IdleTimeout/WallClockTimeout: a throttled run that also
@@ -780,6 +785,7 @@ func (l *Loop) handleRunResult(ctx context.Context, result claude.Result, runErr
 		}
 		l.logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Success, Model: l.cfg.WorkingModel}, "Rate limit reset — resuming")
 		l.releaseClaimForRetry(taskID)
+		l.taskSessionID, l.taskInterruptReason = result.SessionID, interruptedByUsageLimit
 		return actionRetry
 	}
 	if result.BudgetExhausted {
