@@ -1586,33 +1586,20 @@ func TestBuildTaskManagerPrompt_SkipTriageProposesNotAutoActs(t *testing.T) {
 	}
 }
 
-// Proves: task-manager.md instructs reading the typed skip_reason/skip_detail
-// bead metadata via `bd show <id> --json` for skip-triage classification,
-// rather than parsing the skip-reason comment text, and degrades gracefully
-// for legacy skipped beads that predate metadata persistence.
-func TestBuildTaskManagerPrompt_SkipTriageReadsTypedMetadata(t *testing.T) {
+// Proves: skip-triage reads the Go-computed "$ skipped-beads" startup block
+// instead of having the task manager query bd for skipped beads itself.
+func TestBuildTaskManagerPrompt_SkipTriageReadsPreloadedBlock(t *testing.T) {
 	dir := promptsDir(t)
 	result, err := BuildTaskManagerPrompt(dir, "/proj", "/proj/.ralph/worktrees/session", "/proj/.ralph", "")
 	if err != nil {
 		t.Fatalf("BuildTaskManagerPrompt error: %v", err)
 	}
 
-	lower := strings.ToLower(result)
-	required := []struct {
-		substr string
-		reason string
-	}{
-		{"metadata.skip_reason", "must instruct reading the typed skip_reason metadata field"},
-		{"metadata.skip_detail", "must instruct reading the typed skip_detail metadata field"},
-		{"--json", "must instruct reading metadata via `bd show <id> --json`"},
-		{"legacy", "must call out graceful handling of legacy skipped beads without metadata"},
-		{"unknown", "must report reason unknown for legacy beads with no parseable reason"},
+	if !strings.Contains(result, "$ skipped-beads") {
+		t.Error("skip-triage must read the pre-loaded $ skipped-beads block")
 	}
-
-	for _, tc := range required {
-		if !strings.Contains(lower, strings.ToLower(tc.substr)) {
-			t.Errorf("missing %q: %s", tc.substr, tc.reason)
-		}
+	if strings.Contains(result, "bd list --assignee=ralph-task") {
+		t.Error("skip-triage must not instruct running bd to find skipped beads")
 	}
 }
 

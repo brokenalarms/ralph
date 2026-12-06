@@ -177,3 +177,49 @@ func TestPreloadTaskContext_WarnsWhenListClosedErrors(t *testing.T) {
 		t.Errorf("expected bd list/ready sections unaffected, got %q", got)
 	}
 }
+
+// Proves: preloadTaskContext appends a "$ skipped-beads" block listing every
+// open task-manager bead carrying skip_reason metadata — with reason, count,
+// detail and title — so the task manager triages skips without running bd.
+func TestPreloadTaskContext_AppendsSkippedBeadsBlock(t *testing.T) {
+	backend := &testutil.StubBackend{
+		OpenByAssignee: map[string][]tasks.OpenTaskInfo{
+			config.TaskAssignee: {
+				{ID: "ralph-skip", Title: "Skipped thing", Metadata: map[string]string{
+					"skip_reason": "verification_rejected", "skip_detail": "AC 2 unmet", "skip_count": "3",
+				}},
+				{ID: "ralph-plain", Title: "Not skipped"},
+			},
+		},
+	}
+
+	got := preloadTaskContext(backend, logging.New(nil))
+
+	want := "$ skipped-beads\n1 skipped beads awaiting triage:\n" +
+		"ralph-skip  skip_reason=verification_rejected  skip_count=3  skip_detail=AC 2 unmet  Skipped thing"
+	if !strings.Contains(got, want) {
+		t.Errorf("expected skipped-beads block %q, got %q", want, got)
+	}
+	if strings.Contains(got, "ralph-plain") {
+		t.Errorf("expected bead without skip_reason excluded, got %q", got)
+	}
+}
+
+// Proves: no "$ skipped-beads" block is emitted when no task-manager bead is
+// skipped, and a backend error logs a warning and omits the block.
+func TestPreloadTaskContext_OmitsSkippedBeadsWhenNoneOrError(t *testing.T) {
+	if got := preloadTaskContext(&testutil.StubBackend{}, logging.New(nil)); strings.Contains(got, "skipped-beads") {
+		t.Errorf("expected no skipped-beads section, got %q", got)
+	}
+
+	var buf strings.Builder
+	backend := &testutil.StubBackend{OpenByAssigneeErr: errBDUnavailable}
+	got := preloadTaskContext(backend, logging.NewWithWriter(&buf))
+
+	if strings.Contains(got, "skipped-beads") {
+		t.Errorf("expected no skipped-beads section on error, got %q", got)
+	}
+	if !strings.Contains(buf.String(), "bd unavailable") {
+		t.Errorf("expected Warn log to mention the error, got %q", buf.String())
+	}
+}

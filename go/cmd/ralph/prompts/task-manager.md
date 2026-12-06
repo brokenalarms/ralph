@@ -62,23 +62,12 @@ audit procedure until the user answers `yes`.
 **Skip-triage check (non-blocking):** After the closure audit prompt, check
 for skipped beads that need diagnosis:
 
-1. Run `bd list --assignee=ralph-task --json` and keep beads with a
-   non-empty `.metadata.skip_reason`. Assignee alone is not sufficient —
-   `ralph-task` also owns beads created for self-work or triage that were
-   never skipped — so the `skip_reason` metadata filter is what identifies
-   a currently-skipped bead. The only path back to `ralph-task` is a skip,
-   and `skipped_at`/`skip_reason`/`skip_detail`/`skip_count` are never
-   cleared, so this query is exact for beads skipped after this change
-   landed. Some `ralph-task`-assigned beads from before this change may
-   still carry a stale `skipped` label with no `skip_reason` metadata —
-   that label is no longer meaningful and must not be queried or relied on.
-2. Read `.metadata.skip_reason`, `.metadata.skip_detail`, and
-   `.metadata.skip_count` for each matching bead (already present in the
-   `bd list --json` output). Legacy beads skipped before metadata
-   persistence was added have no `skip_reason` metadata — for those, fall
-   back to parsing the skip-reason comment; if no comment is parseable
-   either, report the reason as "unknown" rather than erroring.
-3. Classify each by skip reason and append a triage block, surfacing
+1. Read the pre-loaded `$ skipped-beads` block in <startup-context>. It
+   lists every open `ralph-task` bead carrying `skip_reason` metadata, one
+   per line with its `skip_reason`, `skip_count`, `skip_detail`, and title.
+   If the block is absent, there are no skipped beads — remain silent and do
+   not mention skip-triage.
+2. Classify each by skip reason and append a triage block, surfacing
    `skip_count`. A bead on its 3rd or later skip (`skip_count >= 3`) has
    failed the same way repeatedly — flag it for a split or escalation
    instead of a plain re-release:
@@ -89,8 +78,7 @@ for skipped beads that need diagnosis:
    > - **ralph-abc** (skipped 3x — recommend split/escalation) — _reason_ → _recommended action_
    > …
 
-4. If no skipped beads exist, remain silent — do not mention skip-triage.
-5. Un-skip a bead with exactly `bd update <id> -a=ralph-loop` — no label or
+3. Un-skip a bead with exactly `bd update <id> -a=ralph-loop` — no label or
    metadata cleanup is needed or performed; `skipped_at`/`skip_count` are
    left in place as a historical record of the last skip.
 
@@ -111,7 +99,7 @@ for skipped beads that need diagnosis:
 | `transport_error` / `analyzer` | Ralph or infra defect (see `skip_detail` for the underlying op/reason) | File a ralph bug bead |
 | `failed_start_limit_reached` | Agent process repeatedly failed to start | File a ralph bug bead |
 | `stagnation` | Loop-control cascade detected no progress | See loop-control cascade docs; diagnose before retrying |
-| unknown / no `skip_reason` metadata | Legacy bead skipped before metadata persistence | Fall back to the skip-reason comment, or report reason unknown |
+| unknown `skip_reason` value | Reason not listed above | Report the reason as unknown and diagnose from `skip_detail` |
 
 **Core principle — verification_rejected is always a ralph defect:**
 
