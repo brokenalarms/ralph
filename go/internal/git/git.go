@@ -173,20 +173,24 @@ func (r *repo) CheckBranchNamespaceSquat(ctx context.Context) error {
 // individual operations so callers don't have to know the right
 // sequence:
 //
-//   1. ValidateRemoteBranch — checks the configured base branch exists
+//   1. ValidateUnattendedRemoteAuth — for an SSH origin, checks git can
+//      authenticate without a prompt or the macOS keychain. Runs before
+//      any fetch, which would otherwise block on a passphrase prompt.
+//      Returns an error on failure (init aborts).
+//   2. ValidateRemoteBranch — checks the configured base branch exists
 //      on the remote. Returns an error on failure (init aborts).
-//   2. Dirty-tree check (only on fresh runs, not on resume) — refuses to
+//   3. Dirty-tree check (only on fresh runs, not on resume) — refuses to
 //      start with a dirty working tree in the project repo, so the
 //      .gitignore commit below doesn't sweep in unrelated staged work.
 //      Returns an error on failure (init aborts). This explicitly
 //      checks r.projectDir, not r.workDir, because Init runs before
 //      SetupWorktree has moved WorkDir to a worktree subdirectory.
-//   3. EnsureGitignored — adds .ralph to .gitignore. Best-effort: any
+//   4. EnsureGitignored — adds .ralph to .gitignore. Best-effort: any
 //      filesystem failure is silently swallowed by the helper, so this
 //      step never returns an error from Init.
-//   4. PruneOrphanedWorktrees — cleans up stale worktrees from previous
+//   5. PruneOrphanedWorktrees — cleans up stale worktrees from previous
 //      runs. Best-effort: any cleanup failure is silently swallowed.
-//   5. SetupWorktree — creates (or resumes) the iteration worktree.
+//   6. SetupWorktree — creates (or resumes) the iteration worktree.
 //      Returns an error on failure (init aborts).
 //
 // Init should be called once immediately after New, before any task
@@ -194,6 +198,9 @@ func (r *repo) CheckBranchNamespaceSquat(ctx context.Context) error {
 // exercise worktree setup can skip it and use the constructed repo
 // directly.
 func (r *repo) Init(ctx context.Context) error {
+	if err := r.ValidateUnattendedRemoteAuth(ctx); err != nil {
+		return err
+	}
 	if err := r.ValidateRemoteBranch(ctx); err != nil {
 		return err
 	}
