@@ -8,6 +8,7 @@ import (
 	"github.com/brokenalarms/ralph/internal/git"
 	"github.com/brokenalarms/ralph/internal/logging"
 	"github.com/brokenalarms/ralph/internal/tasks"
+	"github.com/brokenalarms/ralph/internal/verify"
 )
 
 // prStateSource reads a PR's state through the git module, the only place
@@ -66,11 +67,31 @@ func closeMergedBeads(ctx context.Context, backend tasks.Backend, prs prStateSou
 	return result
 }
 
+// taskStartupChecks carries the launch-time checks whose outcomes the
+// startup context reports alongside the preloaded bd lists.
+type taskStartupChecks struct {
+	closedMerged       closedMergedResult
+	testCommandMissing bool
+}
+
 // taskStartupContext closes merged-but-open beads first, so the open and
 // ready lists preloaded afterwards already reflect those closures.
-func taskStartupContext(ctx context.Context, backend tasks.Backend, prs prStateSource, log *logging.Logger) string {
-	closedMerged := closeMergedBeads(ctx, backend, prs, log)
-	return preloadTaskContext(backend, closedMerged, log)
+func taskStartupContext(ctx context.Context, backend tasks.Backend, prs prStateSource, configVerify, projectDir string, log *logging.Logger) string {
+	checks := taskStartupChecks{
+		closedMerged:       closeMergedBeads(ctx, backend, prs, log),
+		testCommandMissing: verify.DetectTestCommand(configVerify, projectDir) == nil,
+	}
+	return preloadTaskContext(backend, checks, log)
+}
+
+// formatVerifyCommand renders the "$ verify-command" startup context block
+// the task-manager prompt reads as the signal to create the test-suite setup
+// bead, returning "" when the project has a test command.
+func formatVerifyCommand(testCommandMissing bool) string {
+	if !testCommandMissing {
+		return ""
+	}
+	return "$ verify-command\nnone found"
 }
 
 // formatClosedMerged renders the merged-but-open check's outcome as the

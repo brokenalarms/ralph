@@ -156,12 +156,36 @@ esac
 	backend := &tasks.BD{ProjectDir: t.TempDir()}
 	prs := prStateStub(git.StubPR{Number: 5, State: git.PRStateMerged})
 
-	got := taskStartupContext(context.Background(), backend, prs, logging.NewWithWriter(io.Discard))
+	got := taskStartupContext(context.Background(), backend, prs, "", t.TempDir(), logging.NewWithWriter(io.Discard))
 
 	if !strings.Contains(got, "$ bd list\nralph-other") {
 		t.Errorf("expected bd list block without the closed bead, got %q", got)
 	}
 	if !strings.Contains(got, "$ closed-merged\nclosed (PR merged): ralph-merged (PR #5)") {
 		t.Errorf("expected closed-merged block reporting ralph-merged, got %q", got)
+	}
+}
+
+// Proves: ralph task's startup context tells the task manager when the
+// project has no test command — so it can make "set up the test suite" the
+// first bead — and says nothing once a ralph:verify npm script exists.
+func TestTaskStartupContext_ReportsMissingVerifyCommand(t *testing.T) {
+	const block = "$ verify-command\nnone found"
+	log := logging.NewWithWriter(io.Discard)
+
+	bare := t.TempDir()
+	got := taskStartupContext(context.Background(), &testutil.StubBackend{}, prStateStub(), "", bare, log)
+	if !strings.Contains(got, block) {
+		t.Errorf("expected verify-command block for project without a test command, got %q", got)
+	}
+
+	withScript := t.TempDir()
+	pkg := `{"scripts":{"ralph:verify":"node --test"}}`
+	if err := os.WriteFile(filepath.Join(withScript, "package.json"), []byte(pkg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got = taskStartupContext(context.Background(), &testutil.StubBackend{}, prStateStub(), "", withScript, log)
+	if strings.Contains(got, "$ verify-command") {
+		t.Errorf("expected no verify-command block when ralph:verify exists, got %q", got)
 	}
 }

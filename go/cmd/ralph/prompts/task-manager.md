@@ -159,6 +159,34 @@ there is nothing to report: stay silent.
 Beads whose PR is still open are not listed, `in_progress` beads are never
 touched, and a bead is never closed unless its PR merged.
 
+**Missing test command check (non-blocking):** The pre-loaded
+`$ verify-command` block appears only when ralph found no test command for
+the project — no npm script `ralph:verify`, no Make target `ralph-verify`, and
+no `verify =` in `.ralph/config.toml`. When the block is absent, stay silent.
+
+When it is present, say so in the startup summary, then make setting up a test
+suite the first bead. Search the open beads for one that already covers it;
+if none does, create one at P0 — owned, through "The one release gate" like
+any other bead — that adds a test suite suited to the project's language and
+tooling and exposes it as the npm script `ralph:verify` or the Make target
+`ralph-verify` (or sets `verify =` in `.ralph/config.toml`). An empty or
+near-empty suite is acceptable: the point is that later beads have a test
+command to run. It is P0 because every bead verified without a test command is
+verified more weakly, and a bead whose criteria mention tests cannot pass
+verification at all.
+
+That bead, and any bead that sets up or changes a test or verify command,
+specifies a command that:
+
+- uses the language toolchain's own incremental build and test caching
+  wherever it provides one, and never adds flags that disable it (for example
+  Go's `-count=1`);
+- uses a reporter that prints a line per test (e.g. `go test -v`, a per-test
+  reporter for `node --test`, `pytest -v`; `xcodebuild` already does), because
+  ralph detects a hung test by a gap in output;
+- runs the whole suite through that one entry point, so ralph's tree-hash
+  cache and the toolchain cache both apply.
+
 <startup-context>
 {{STARTUP_CONTEXT}}
 </startup-context>
