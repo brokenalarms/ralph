@@ -151,15 +151,3 @@ spend cap (`max_budget_usd`) matters.
   before finishing, but resuming the session on a test failure gives the
   same in-context self-correction under Ralph's control, without shipping
   a hook script into every target project or running the suite twice.
-
-## Remaining work
-
-Every item is tracked by a bead; nothing here is un-beaded.
-
-- Completion is a structured result; context-window wording — ralph-r2fz.
-- Verifier verdict is structured and fails closed — ralph-9pbi.
-- Spend cap pass-through (`max_budget_usd`, `fallback_model`) — ralph-116z.
-- Spend cap is a typed outcome — ralph-2qc7.
-- Fix loops resume the iteration session — ralph-i9oj.
-- An interrupted iteration resumes its session — ralph-sne0.
-- Move this spec to `docs/specs/done/` — ralph-k3wg.
