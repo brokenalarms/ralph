@@ -75,24 +75,32 @@ Do not "modernize" these away without a reason recorded here.
 - **Resuming after idle timeout, wall-clock timeout, context overflow or a
   crash.** Those sessions are suspect; they cold-start.
 
-## Open decisions
+## Decisions made in this refresh
 
-- **Verifier default models.** Verification starts on haiku and escalates to
-  sonnet. Judging a diff against acceptance criteria is judgement-heavy, so a
-  stronger first model may reject less good work and approve less bad work.
-  Not changed: it is a config default and needs the owner's call.
-- **Bead sizing under a 1,000,000-token window.** The split guidance was
-  written when overflow at 200K was the binding limit. Cost and quality over a
-  long session are now the limit; the guidance has not been re-tuned.
-- **Prompt tone.** Current models follow instructions literally and
-  over-apply shouted rules. Partly done: PR #875 rewrote the completion
-  instructions and dropped their MUST/"you will be terminated" wording, and
-  the `claude-integration` beads replace a few specific sections (the
-  verifier's YES/NO reply format, two task-manager startup procedures). Not
-  done: a general pass over the remaining templates and the task-manager
-  prompt, which still repeat rules and lean on MUST/NEVER. That pass is
-  judgement work to do hands-on, not a loop bead — a verifier cannot check
-  "calmer and still correct".
+Nothing is left open; each decision below is implemented by the bead named.
+
+- **Verifier default models: sonnet, then opus** (was haiku, then sonnet).
+  The verifier is the only gate before a merge and its job is judgement;
+  a weak first verifier approves bad work and rejects good work. Overridable
+  in `.ralph/config.toml`. — ralph-olgv
+- **Bead sizing no longer rests on context compaction.** With a
+  1,000,000-token window, overflow is rarely the limit. A bead is one concern
+  that lands as one reviewable PR, because verifier accuracy and cost degrade
+  as the diff and session grow. — ralph-ipt3
+- **Splitting and creating owned beads never need permission; the release
+  gate is the only confirmation.** The prompt said both "split at your own
+  discretion" and "always get user confirmation first"; the first wins.
+  — ralph-ipt3
+- **The iteration agent runs scoped tests; the orchestrator runs the full
+  suite.** The prompt said both to run the full suite and not to.
+  — ralph-w83v
+- **Prompt rules are stated once, in plain wording.** Current models follow
+  instructions literally and over-apply shouted or repeated rules.
+  Iteration prompts — ralph-w83v. Task-manager release-gate, ownership and
+  self-work rules — ralph-5u4p. Small stale references — ralph-e0ho.
+- **The iteration agent no longer receives bead-creation guidance.** All 633
+  lines of `bead-creation.md` were appended to every iteration prompt, left
+  over from when iteration agents could run `bd`. — ralph-4ppi
 
 ## Refresh procedure
 
@@ -104,22 +112,28 @@ integration per docs/claude-integration.md".
 2. **Re-run the probes** in the table above. Any probe whose result changed is
    a finding: name the depending code and decide fix-or-adapt before anything
    else, because that code is already at risk.
-3. **Look for new native features.** Diff `claude --help` against row 11 and
+3. **Check what each agent is actually sent.** Read the assembly functions
+   in `internal/prompt` and confirm every template an agent receives is one
+   it can act on. Look for rules stated more than once, rules that contradict
+   each other, and guidance for tools the agent is blocked from using.
+4. **Look for new native features.** Diff `claude --help` against row 11 and
    read the release notes. For each new flag or behavior, ask: does ralph
    hand-build this today? Check the "still does itself" list first — if the
    mechanism is there, the reason it was kept is recorded.
-4. **Look for stale assumptions.** Grep the Go code and prompts for hardcoded
+5. **Look for stale assumptions.** Grep the Go code and prompts for hardcoded
    model names, window sizes, token counts, and timing constants that encode a
    model-era limit.
-5. **Test before proposing.** Exercise every candidate against the real CLI
+6. **Test before proposing.** Exercise every candidate against the real CLI
    and quote the actual output. Local green is not proof: the runner's timing
    bugs in the 2026-12 refresh passed locally and failed on CI.
-6. **Sort the work.** Changes to how the loop runs or finishes its own agents
+7. **Sort the work.** Changes to how the loop runs or finishes its own agents
    are hands-on (a broken loop cannot repair itself) and land one at a time
    with the loop idle. Bounded, testable changes become beads, with the CLI
    evidence quoted verbatim in the description.
-7. **Update this file** — the "Last refresh" table, the probe table, and the
-   three lists — in the same PR as the first change.
+8. **Leave no open decisions.** Decide each question, record the decision
+   and its reason here, and put the work in the backlog.
+9. **Update this file** — the "Last refresh" table, the probe table, and the
+   lists — in the same PR as the first change.
 
 ## History
 
@@ -127,4 +141,6 @@ integration per docs/claude-integration.md".
   structured output (PR #875). Follow-up beads: structured verifier verdict,
   spend cap and fallback model, typed budget exhaustion, per-bead effort,
   fix-loop session resume, interrupted-iteration resume, startup checks moved
-  from the task-manager prompt into Go.
+  from the task-manager prompt into Go, verifier defaults raised, prompt
+  rules consolidated, bead-creation guidance removed from the iteration
+  prompt.
