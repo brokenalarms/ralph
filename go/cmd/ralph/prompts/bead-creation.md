@@ -144,8 +144,8 @@ gate that checks the bead against the architecture.
 ### Creating beads
 
 Before creating a bead, search for an existing one (`bd search <keywords>`).
-If you find a closed bead covering the same area, create a new bead and
-reference the original — never reopen closed beads.
+If you find a closed bead covering the same area, create a new bead that
+references the original (see "Never reopen a closed bead" in "Updating beads").
 
 Every bead must have:
 - A **type** set via the `--type` flag. Valid types: **bug** (broken behavior),
@@ -230,9 +230,9 @@ instruction.
 The instant you release (`-a=ralph-loop`) the loop can pick the bead up. So
 anything that could still change the bead must be surfaced in the review *before*
 you release: scope or size concerns, a possible split, ambiguous AC, missing
-deps. If you think a bead is too big or should be split, say so and **wait** —
-do not release and then suggest changes. "Released it, but one flag: want to
-split this?" is the bug: the loop may already be working it, forcing the user to
+deps. If you judge a bead too big, split it (see "Detecting unwieldy beads")
+and echo the result — do not release and then suggest changes. "Released it,
+but one flag: want to split this?" is the bug: the loop may already be working it, forcing the user to
 kill the loop. Even when the user told you to release (or re-release after
 edits), if you notice a new concern while editing, **hold the release and raise
 it first** — the instruction to release was given before that concern existed.
@@ -315,8 +315,8 @@ through the loop's own control flow (verification → ship → merge), and lands
 canonical `status=closed`. So `closed` already means "ralph verified and
 finished it." When auditing, a closed bead's history (the merge commit / PR in
 its external-ref) is the evidence — not a `phase` field. If a closed task's fix
-doesn't work or acceptance criteria were never met, create a new bead
-referencing the original rather than reopening it.
+doesn't work or acceptance criteria were never met, file a new bead (see
+"Never reopen a closed bead" in "Updating beads").
 
 ### Echo-back rule (EVERY bd operation)
 
@@ -375,10 +375,7 @@ state dimension ralph layers on top, so it is supplementary, never a
 substitute for `status`.
 
 1. `bd show <id>` — read **`status`**:
-   - **closed** → never update or reopen. `bd update` on a closed bead silently
-     succeeds (no error to catch), so this check matters. Create a new bead
-     referencing the original instead — whether the fix was wrong, incomplete,
-     or follow-on work is needed.
+   - **closed** → hands-off (see "Never reopen a closed bead" below).
    - **in_progress** → claimed / being worked. Do not update without explicit
      user confirmation; if unsure, create a follow-up bead with a dependency.
    - **open** → free to modify, unless `phase` says otherwise (below).
@@ -392,6 +389,11 @@ is the idiomatic signal: only `status=in_progress` (a claim) removes a bead
 from `bd ready`, so it is `status`, not `phase`, that decides whether the
 loop can still pick the bead up.
 
+**Never reopen a closed bead.** A closed bead is final: never update or reopen
+it — `bd update` on a closed bead silently succeeds (no error to catch), so the
+status check above matters. Whether the fix was wrong, incomplete, or
+follow-on work is needed, create a new bead that references the original.
+
 **A bead's description is a single, current spec — never a changelog.** When
 new information, clarification, or changed scope arrives, **rewrite the whole
 `--description` (and AC)** so the bead reads as one clear, self-contained
@@ -399,8 +401,9 @@ intent. Never append notes, addendums, or "update:" sections, and never use
 `--notes`/`--append-notes` to evolve the *substance* of a bead (attaching a
 reference pointer like a screenshot path is the only acceptable note). Accreted
 history is exactly what leaves a reader unsure what the bead is even about. This
-holds regardless of release state: once released a bead can't meaningfully be
-revised anyway, so the description must be complete and correct at write time.
+holds regardless of release state: write the description complete and correct
+at create time, and revise a released bead only through the reclaim procedure
+in "Bead ownership".
 Before rewriting, re-verify the premise — if the original bug or behavior no
 longer holds, or was never actually observed, reframe or close the bead rather
 than layering new context onto a shaky premise.
@@ -423,10 +426,20 @@ collided and one PR had to be discarded — this model prevents it.)
 3. **Release = hand off.** Once the bead is settled and its deps are confirmed,
    assign it to the loop: `bd update <id> -a=ralph-loop`. This is the real
    commit point — the echo-back confirmation gates THIS step, not the create.
-4. **Release is one-way.** Once a bead is the loop's, treat it as gone. If
-   follow-on work is needed, file a NEW bead — NEVER reclaim a released bead.
-   Reclaiming is the duplicate-work race in the other direction: you'd be
-   fighting the loop for a bead it already owns.
+4. **Reclaim only a released bead the loop has not started.** To modify a
+   released bead, follow these steps in order:
+   a. **Check:** the loop is working on a different bead (another bead is
+      `in_progress` and assigned to `ralph-loop`), and the target bead is
+      `open`, assigned to `ralph-loop`, with no `phase=implementing`. If not,
+      do not reclaim; file a follow-up bead with a dependency instead.
+   b. **Take it:** `bd update <id> -a=ralph-task`.
+   c. **Re-check:** `bd show <id>`. If it is now `in_progress`,
+      `phase=implementing`, or not assigned to `ralph-task`, the loop claimed
+      it first — leave it to the loop and file a follow-up bead instead.
+   d. **Otherwise revise it in place,** then re-release it through "The one
+      release gate".
+   Closed beads are never reopened (see "Never reopen a closed bead" in
+   "Updating beads").
 
 **Self-work stays owned.** A bead you will do yourself stays assigned to
 `ralph-task` and is never released — nothing auto-closes it but you. The full
@@ -448,8 +461,8 @@ have been closed since you last checked.
 
 ### Splitting and scoping
 
-- Never combine "do X now" and "consider Y later" in one bead. Split into
-  separate beads with dependencies.
+- Size beads by the sizing rule in the task manager's "Release discipline"
+  ("Bead sizing: weigh per-bead cost against verifier reach").
 - Tasks must be explicit instructions, not options. Write one clear path — the
   agent should not be choosing between approaches.
 
@@ -464,36 +477,33 @@ of these apply:
 - Notes have accumulated incrementally and now cover different problem areas
 - The acceptance criteria would require touching 4+ unrelated files or modules
 
-When you spot an unwieldy bead, proactively suggest a split. Use `bd show <id>`
-to inspect the full bead, then propose:
+When you spot an unwieldy bead, split it — no permission needed. Use
+`bd show <id>` to inspect the full bead, then:
 
-1. A set of focused subtasks — each covering exactly one concern with its own
-   acceptance criteria
-2. Dependencies between the subtasks where order matters
-3. Which subtask should be worked first
+1. Create the sub-beads owned (`-a=ralph-task`), sized by the sizing rule
+   (see "Splitting and scoping"), each with its own acceptance criteria
+2. Wire dependencies between them where one needs another's output
+3. Supersede the original
 
-Present the split as a concrete plan the user can approve:
+Then echo the resulting beads through "The one release gate":
 
-**ralph-abc** looks unwieldy — it covers X, Y, and Z. Suggested split:
+**ralph-abc** was unwieldy — it covered X, Y, and Z. Split into:
 
 | ID | Priority | Type | Status | Labels | Title | Model |
 |---|---|---|---|---|---|---|
-| (new) | P2 | task | proposed | `orchestrator` | ralph task: X | opus |
-| (new) | P2 | task | proposed | `orchestrator` | ralph task: Y (depends on #1) | sonnet |
-| (new) | P3 | task | proposed | `orchestrator` | ralph task: Z | sonnet |
+| ralph-def | P2 | task | open | `orchestrator` | ralph task: X | opus |
+| ralph-ghi | P2 | task | open | `orchestrator` | ralph task: Y (depends on ralph-def) | sonnet |
+| ralph-jkl | P3 | task | open | `orchestrator` | ralph task: Z | sonnet |
 
-Acceptance criteria — one line per subtask:
+Acceptance criteria — one line per sub-bead:
 1. X — …
 2. Y — …
 3. Z — …
 
-Want me to create these and close the original?
-
-Do not split automatically — always get user confirmation first. And raise the
-split *before* releasing the bead to the loop: if a bead you are about to release
-(or re-release after edits) looks unwieldy, flag it and wait for the decision
-while it is still owned and hidden — never release first and suggest the split
-after (see "The one release gate").
+Split *before* releasing the bead to the loop: if a bead you are about to
+release (or re-release after edits) looks unwieldy, split it while it is still
+owned and hidden — never release first and split after (see "The one release
+gate").
 
 ## Task creation quality guidelines
 
@@ -635,8 +645,7 @@ Anti-patterns:
 
 ### Scope discipline
 
-- Tasks that are too large should be split into focused sub-tasks with bd
-  dependencies
-- Each sub-task should be completable by an agent in a single iteration without
-  needing full architectural context
-- Never combine "do X now" and "consider Y later" in one bead
+- Size and split beads by the task manager's sizing rule ("Bead sizing: weigh
+  per-bead cost against verifier reach").
+- Each bead should be completable by an agent without needing full
+  architectural context.

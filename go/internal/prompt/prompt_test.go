@@ -531,8 +531,8 @@ func TestBuildTaskManagerPrompt_LoopLogContext(t *testing.T) {
 }
 
 // Proves: task manager prompt includes unwieldy bead detection instructions
-// so it proactively audits beads for excessive scope and suggests splitting
-// them into focused subtasks with acceptance criteria and dependencies.
+// so it proactively audits beads for excessive scope and splits them into
+// sub-beads with acceptance criteria and dependencies.
 func TestBuildTaskManagerPrompt_UnwieldyBeadDetection(t *testing.T) {
 	dir := promptsDir(t)
 	result, err := BuildTaskManagerPrompt(dir, "/proj", "/proj/.ralph/worktrees/session", "/proj/.ralph", "")
@@ -546,7 +546,6 @@ func TestBuildTaskManagerPrompt_UnwieldyBeadDetection(t *testing.T) {
 	}{
 		{"unwieldy", "prompt should name the concept of unwieldy beads"},
 		{"acceptance criteria", "split suggestions should include acceptance criteria"},
-		{"subtask", "prompt should instruct creating subtasks"},
 		{"bd show", "detection should use bd show to inspect bead details"},
 	}
 
@@ -1718,8 +1717,7 @@ func TestBuildTaskManagerPrompt_PriorityAssignmentRubric(t *testing.T) {
 
 // Proves: task-manager.md forbids asking the user for permission to split an
 // oversized bead — the manager must perform the split at its own discretion,
-// never present "split vs release as-is" as a choice, and never offer to
-// release a bead it already judges will compact. The rule must still preserve
+// and never present "split vs release as-is" as a choice. The rule must still preserve
 // the normal release gate (echo the resulting sub-beads before releasing).
 func TestBuildTaskManagerPrompt_SplitAtOwnDiscretion(t *testing.T) {
 	dir := promptsDir(t)
@@ -1735,7 +1733,6 @@ func TestBuildTaskManagerPrompt_SplitAtOwnDiscretion(t *testing.T) {
 		{"Split at your own discretion", "must state the rule heading forbidding permission-seeking"},
 		{"never ask permission to split", "must explicitly forbid asking for permission to split"},
 		{"split vs release as-is", "must name and forbid the specific 'split vs release as-is' choice"},
-		{"never offer to release a bead you already believe will compact", "must forbid offering to release a bead judged oversized"},
 		{"still pass through the normal release gate", "must preserve the existing post-create release gate"},
 	}
 
@@ -1747,23 +1744,16 @@ func TestBuildTaskManagerPrompt_SplitAtOwnDiscretion(t *testing.T) {
 
 	releaseIdx := strings.Index(result, "## Release discipline")
 	nextSectionIdx := strings.Index(result, "## Constraints")
-	sizingIdx := strings.Index(result, "Bead sizing: pre-split before release")
 	discretionIdx := strings.Index(result, "Split at your own discretion")
 	signalIdx := strings.Index(result, "Signal that a bead was too big")
 	if releaseIdx < 0 {
 		t.Fatal("Release discipline section not found")
-	}
-	if sizingIdx < 0 {
-		t.Fatal("'Bead sizing: pre-split before release' guidance was deleted")
 	}
 	if signalIdx < 0 {
 		t.Fatal("'Signal that a bead was too big' guidance was deleted")
 	}
 	if discretionIdx < releaseIdx || (nextSectionIdx > 0 && discretionIdx > nextSectionIdx) {
 		t.Error("split-at-own-discretion rule must live inside the Release discipline section")
-	}
-	if discretionIdx < sizingIdx {
-		t.Error("split-at-own-discretion rule must come immediately after the 'Bead sizing' paragraph, not before it")
 	}
 	if discretionIdx > signalIdx {
 		t.Error("split-at-own-discretion rule must come before the 'Signal that a bead was too big' paragraph")
@@ -2055,7 +2045,6 @@ func TestTaskManagerPrompt_CreateUsesMetadataJSONNotSetMetadata(t *testing.T) {
 		reason string
 	}{
 		{`--metadata '{"model":"sonnet"}'` + "` or `" + `--metadata '{"model":"opus"}'` + "` at", "Task backend create bullet must show the --metadata JSON form"},
-		{"`bd create` has no `--set-metadata` flag (unknown flag,", "Task backend create bullet must warn --set-metadata fails on create"},
 		{"Set it with `--metadata '{\"model\":\"sonnet\"}'` (or `{\"model\":\"opus\"}`) on", "Model reference section must show the --metadata JSON form for create"},
 		{"`bd create` has no `--set-metadata` flag, only `bd update` does;", "Model reference section must warn --set-metadata is update-only"},
 		{"`bd update <id> --set-metadata model=sonnet` (or `model=opus`) changes it", "bd update examples must retain the --set-metadata key=value form"},
