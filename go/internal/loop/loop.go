@@ -130,7 +130,7 @@ type Modules struct {
 	TaskBackend   tasks.Backend
 	Logger        *logging.Logger
 	Verifier      *verifier.Verifier
-	Runner        claudeRunner  // nil → agent.New(logger)
+	Runner        claudeRunner  // nil → agent.New from Config
 	Connectivity  Connectivity  // nil → live gh CLI / net checks
 	IterationHook IterationHook // nil → no-op
 	PostTaskHook  PostTaskHook  // nil → fallback to runPostTask script path
@@ -155,6 +155,8 @@ type Config struct {
 	Wait          bool
 	Verbose       bool
 	WorkingModel  string
+	MaxBudgetUSD  float64
+	FallbackModel string
 	// WorkingModelSource names what set WorkingModel (config.Config.WorkingModelSource),
 	// e.g. "set by working_model in config.toml" or "built-in default". Used to
 	// give the "Agent model:" log line explicit provenance when no bead
@@ -326,7 +328,12 @@ func New(cfg Config, mods Modules) *Loop {
 
 	runner := mods.Runner
 	if runner == nil {
-		runner = agent.New(logger, cfg.Dirs.ProjectDir)
+		runner = agent.New(agent.Config{
+			Logger:        logger,
+			ProjectDir:    cfg.Dirs.ProjectDir,
+			MaxBudgetUSD:  cfg.MaxBudgetUSD,
+			FallbackModel: cfg.FallbackModel,
+		})
 	}
 
 	bh := mods.BinaryHasher

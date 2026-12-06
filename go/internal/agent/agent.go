@@ -28,6 +28,9 @@ const (
 type Runner struct {
 	Logger claude.Log
 	Model  string
+	// MaxBudgetUSD caps the spend of print-mode runs; 0 means no cap.
+	MaxBudgetUSD  float64
+	FallbackModel string
 	// ProjectDir is the repository root that agents must NEVER chdir into.
 	// All agent spawn paths (Run, Query, Interactive) reject workDir values
 	// that are empty or equal to ProjectDir. This is the chokepoint that
@@ -39,22 +42,30 @@ type Runner struct {
 	inner      *claude.Runner
 }
 
+// Config holds the settings shared by every agent a Runner spawns.
+type Config struct {
+	Logger claude.Log
+	// ProjectDir is the repository root. It is stored so every agent spawn can
+	// verify cmd.Dir != projectDir before exec — preventing the "worktree leaked
+	// into main" failure mode where a misconfigured workDir causes agents to
+	// write into the main checkout.
+	ProjectDir    string
+	MaxBudgetUSD  float64
+	FallbackModel string
+}
+
 // New creates a Runner that delegates to the underlying CLI.
-//
-// projectDir is the repository root. It is stored so every agent spawn can
-// verify cmd.Dir != projectDir before exec — preventing the "worktree leaked
-// into main" failure mode where a misconfigured workDir causes agents to
-// write into the main checkout.
-func New(logger claude.Log, projectDir string) *Runner {
-	r := &Runner{
-		Logger:     logger,
-		ProjectDir: projectDir,
+func New(cfg Config) *Runner {
+	return &Runner{
+		Logger:        cfg.Logger,
+		ProjectDir:    cfg.ProjectDir,
+		MaxBudgetUSD:  cfg.MaxBudgetUSD,
+		FallbackModel: cfg.FallbackModel,
+		inner: &claude.Runner{
+			Logger:     cfg.Logger,
+			ProjectDir: cfg.ProjectDir,
+		},
 	}
-	r.inner = &claude.Runner{
-		Logger:     logger,
-		ProjectDir: projectDir,
-	}
-	return r
 }
 
 // checkWorkDir enforces the worktree invariant: agents must run in a
@@ -78,6 +89,8 @@ func (r *Runner) Run(cfg claude.RunConfig) (claude.Result, error) {
 	if err := r.checkWorkDir(cfg.WorkDir); err != nil {
 		return claude.Result{}, err
 	}
+	cfg.MaxBudgetUSD = r.MaxBudgetUSD
+	cfg.FallbackModel = r.FallbackModel
 	return r.inner.Run(cfg)
 }
 
@@ -107,6 +120,7 @@ func (r *Runner) Query(ctx context.Context, cfg claude.QueryConfig) (json.RawMes
 	if cfg.Model != "" {
 		args = append(args, "--model", cfg.Model)
 	}
+	args = append(args, claude.SpendArgs(r.MaxBudgetUSD, r.FallbackModel)...)
 	if len(cfg.AllowedTools) > 0 {
 		args = append(args, "--allowedTools", strings.Join(cfg.AllowedTools, ","))
 	}
@@ -165,6 +179,7 @@ func (r *Runner) Interactive(workDir, systemPrompt string, extraArgs ...string) 
 	if r.Model != "" {
 		args = append(args, "--model", r.Model)
 	}
+	args = append(args, claude.SpendArgs(0, r.FallbackModel)...)
 	args = append(args, extraArgs...)
 
 	stdout := r.stdout()

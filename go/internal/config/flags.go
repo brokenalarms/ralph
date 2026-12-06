@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 )
@@ -26,6 +27,9 @@ type FlagDef struct {
 	ConfigKey     string
 	Kind          FlagKind
 	CommentInInit bool // include as a commented-out line in generated config.toml even with no default
+	// RejectInvalid fails config.toml loading when Apply errors, for keys
+	// where silently falling back to the default would remove a safeguard.
+	RejectInvalid bool
 	Apply         func(cfg *Config, val string) error
 	Read          func(cfg *Config) string // returns current value; "" means default/unset for bools
 }
@@ -601,6 +605,47 @@ var Flags = []FlagDef{
 			return nil
 		},
 		Read: func(cfg *Config) string { return cfg.WorkingModel },
+	},
+	{
+		Long: "--max-budget-usd", MetaVar: "<amount>",
+		Help:          "Maximum dollar spend per non-interactive agent run (unset = no cap)",
+		ConfigKey:     "max_budget_usd",
+		Kind:          KindString,
+		CommentInInit: true,
+		RejectInvalid: true,
+		Apply: func(cfg *Config, val string) error {
+			if val == "" {
+				cfg.MaxBudgetUSD = 0
+				return nil
+			}
+			amount, err := strconv.ParseFloat(val, 64)
+			if err != nil {
+				return err
+			}
+			if amount < 0 || math.IsNaN(amount) || math.IsInf(amount, 0) {
+				return fmt.Errorf("must be a non-negative dollar amount")
+			}
+			cfg.MaxBudgetUSD = amount
+			return nil
+		},
+		Read: func(cfg *Config) string {
+			if cfg.MaxBudgetUSD == 0 {
+				return ""
+			}
+			return strconv.FormatFloat(cfg.MaxBudgetUSD, 'f', -1, 64)
+		},
+	},
+	{
+		Long: "--fallback-model", MetaVar: "<models>",
+		Help:          "Models to fall back to when the main model is busy or unavailable (comma-separated, in order)",
+		ConfigKey:     "fallback_model",
+		Kind:          KindString,
+		CommentInInit: true,
+		Apply: func(cfg *Config, val string) error {
+			cfg.FallbackModel = val
+			return nil
+		},
+		Read: func(cfg *Config) string { return cfg.FallbackModel },
 	},
 	{
 		Help:      "Model for LLM verification (first attempt)",

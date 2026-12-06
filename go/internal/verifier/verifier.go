@@ -68,6 +68,8 @@ type Config struct {
 	VerifyModel           string
 	VerifyEscalationModel string
 	FixModel              string // model for fix agents, from attempt 1; defaults to ModelOpus
+	MaxBudgetUSD          float64
+	FallbackModel         string
 	PromptsDir            string
 	RalphDir              string
 	Timeouts              claude.Timeouts
@@ -158,18 +160,24 @@ type Verifier struct {
 
 // New creates a Verifier from a pure-data Config, a logger, an explicit
 // fix-agent runner factory, and an explicit LLM querier. When newRunner is
-// nil it defaults to agent.New(logger, cfg.ProjectDir). When querier is nil
-// it also defaults to agent.New(logger, cfg.ProjectDir), which satisfies
-// the Querier interface via its Query method. Tests pass their own stubs —
+// nil it defaults to an agent.Runner built from cfg. When querier is nil
+// it also defaults to one, which satisfies the Querier interface via its
+// Query method. Tests pass their own stubs —
 // these are the ONLY behavioral injection points, and they are explicit
 // constructor parameters, not Config fields. cfg.ProjectDir is forwarded
 // so every spawned agent enforces the workDir != projectDir invariant.
 func New(cfg Config, logger *logging.Logger, newRunner RunnerFactory, querier Querier) *Verifier {
+	agentCfg := agent.Config{
+		Logger:        logger,
+		ProjectDir:    cfg.ProjectDir,
+		MaxBudgetUSD:  cfg.MaxBudgetUSD,
+		FallbackModel: cfg.FallbackModel,
+	}
 	if newRunner == nil {
-		newRunner = RunnerFactoryFunc(func() Runner { return agent.New(logger, cfg.ProjectDir) })
+		newRunner = RunnerFactoryFunc(func() Runner { return agent.New(agentCfg) })
 	}
 	if querier == nil {
-		querier = agent.New(logger, cfg.ProjectDir)
+		querier = agent.New(agentCfg)
 	}
 	if cfg.TestTimeout == 0 {
 		cfg.TestTimeout = 5 * time.Minute
@@ -612,7 +620,7 @@ func (v *Verifier) runBaselineCompileCheck(in BaselineInput, out BaselineResult)
 
 // runFixAgent is verifier's single entry point for spawning a fix-agent
 // subprocess. It constructs a runner via the configured factory (production:
-// agent.New(logger); tests: stub), runs the given prompt, and logs the
+// agent.New; tests: stub), runs the given prompt, and logs the
 // outcome. Verifier does NOT touch the main loop's runner — Loop stops its
 // own runner before calling any Spawn*FixAgent method.
 func (v *Verifier) runFixAgent(ctx context.Context, description, prompt, workDir, rawLogPath string, attempt int) claude.Result {

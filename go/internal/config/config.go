@@ -73,6 +73,8 @@ type Config struct {
 	Wait                       bool
 	Verbose                    bool
 	WorkingModel               string
+	MaxBudgetUSD               float64 // 0 = no cap
+	FallbackModel              string
 	QoSClamp                   string
 	VerifyModel                string
 	VerifyEscalationModel      string
@@ -389,7 +391,9 @@ func (c *Config) LoadConfigFile(path string) error {
 		if fd.Kind == KindBool && !configBoolTrue(value) {
 			continue
 		}
-		_ = fd.Apply(c, value)
+		if err := fd.Apply(c, value); err != nil && fd.RejectInvalid {
+			return fmt.Errorf("invalid value for %s in %s: %q: %w", key, path, value, err)
+		}
 		if c.fileSet == nil {
 			c.fileSet = make(map[string]bool)
 		}
