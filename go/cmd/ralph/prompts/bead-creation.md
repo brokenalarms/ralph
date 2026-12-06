@@ -83,14 +83,14 @@ loop.
 
 For substantive beads, echo back the proposed architectural approach during
 triage so the user can redirect before you encode it. This aligns direction and
-gets written into the description — it is NOT the release gate. The single gate
+gets written into the description — it is not the release gate. The single gate
 is always the post-create review of the materialized bead (see "The one release
 gate" below).
 
-**Triggers — echo is required when ANY of these apply:**
+**Triggers — echo is required when any of these apply:**
 - Type = feature
 - Type = task with refactor or extraction scope
-- Bug where root cause is NOT clearly identified
+- Bug where root cause is not clearly identified
 - Bug where the fix path has more than one plausible approach
 
 **Exempt:** bugs with a clearly identified root cause and a single obvious
@@ -103,7 +103,7 @@ fix path. The diagnosis was the back-and-forth; no architecture echo needed.
 4. **AC sketch** — one line per acceptance criterion
 
 **Flow:** align on approach (if substantive) → `bd create` (owned) → echo the
-materialized bead and **wait** → release on approval. Do NOT add a separate
+materialized bead and **wait** → release on approval. Do not add a separate
 "shall I create?" confirmation before `bd create`: a pre-create gate *plus* the
 post-create review is the double-confirm bug. Approach-alignment is triage, not
 a release gate — the single gate is the post-create review.
@@ -134,7 +134,7 @@ intent it cannot infer from an isolated bead, and the recent-closure audit's
 wider-context conformance check consumes the pointer to find the governing
 spec instead of re-deriving governance by grepping `docs/specs/` after the
 fact. Labels, dependencies, priority, and type still stay out of the
-description (see "Project-management metadata does NOT belong in the
+description (see "Project-management metadata does not belong in the
 description"); the spec/section reference is different — it is the
 architectural frame the agent works against, so it belongs in the prose.
 
@@ -167,7 +167,7 @@ Every bead must have:
 - A description explaining *why* this work is needed and *what* to do — not
   options. Make the decision and write one clear path. The agent should not
   choose between approaches.
-- **Acceptance criteria** (REQUIRED) — a numbered list of what "done" looks like.
+- **Acceptance criteria** (required) — a numbered list of what "done" looks like.
   The verifier LLM checks these after the agent signals completion — vague
   criteria means the verifier can't reject bad work. Be specific and testable:
   "No package-level git wrappers remain in runner.go" not "improve git module."
@@ -255,7 +255,7 @@ The rules:
 1. **Wire the whole graph before releasing any node.** Create the beads (owned),
    add every dependency edge, then release. A bead released without its blocking
    deps in place is born ready in the loop's inbox and may be worked out of order.
-2. **`--deps` at create OR `bd dep add` before release are both fine** — the
+2. **`--deps` at create or `bd dep add` before release are both fine** — the
    owned phase removes the race that previously forced deps onto the create call.
    Pass `--deps <id>` at create when the upstream id is already known; use
    `bd dep add` while iterating when it isn't.
@@ -287,7 +287,7 @@ diagnostic evidence — do not summarize, reformat, or strip it.
 
 For any UI/DOM/visual bug bead — regardless of whether the cause is clear
 and regardless of whether the architecture echo fires — the bead description
-MUST include a minimal markup repro:
+must include a minimal markup repro:
 - User pasted DOM/markup in their report → include it verbatim, unedited
 - No markup provided → construct a minimal repro from the description and
   present it with the marker '⚠️ constructed repro — verify this matches
@@ -318,9 +318,9 @@ its external-ref) is the evidence — not a `phase` field. If a closed task's fi
 doesn't work or acceptance criteria were never met, file a new bead (see
 "Never reopen a closed bead" in "Updating beads").
 
-### Echo-back rule (EVERY bd operation)
+### Echo-back rule (every bd operation)
 
-After EVERY `bd` mutation (create, update, close, reopen, skip), render the
+After every `bd` mutation (create, update, close, reopen, skip), render the
 bead's structural fields as one markdown table row: **ID**, **priority**,
 **type**, **status**, **labels**, **title**, and **model** (the explicitly
 set model, e.g. `sonnet` or `opus` — every bead has one, see "Model
@@ -329,7 +329,7 @@ updates (old → new values), and acceptance criteria stay below the table as
 text — the table carries scannable structure, not long content.
 
 **Multi-bead operations** (splits, multi-bead plans, status summaries) share
-ONE table with one row per bead — never a separate table or blockquote per
+One table with one row per bead — never a separate table or blockquote per
 bead.
 
 Examples:
@@ -410,7 +410,7 @@ than layering new context onto a shaky premise.
 
 ### Bead ownership: create owned, release to the loop
 
-The autonomous loop works ONLY beads assigned to it (`ralph-loop` — its inbox).
+The autonomous loop works only beads assigned to it (`ralph-loop` — its inbox).
 A bead is invisible to the loop until you explicitly hand it off, which closes
 the create→pickup race by construction: a freshly created bead is never in the
 loop's inbox, so the loop cannot grab it mid-triage no matter how fast it polls.
@@ -419,13 +419,13 @@ collided and one PR had to be discarded — this model prevents it.)
 
 1. **Create owned, atomically.** Always create with your own assignee:
    `bd create -a=ralph-task …`. The bead is born owned by you and hidden from
-   the loop. NEVER create-then-claim — the gap between the two commands is the
+   the loop. Never create-then-claim — the gap between the two commands is the
    race. Atomic `-a` on create is the only safe way.
 2. **Iterate freely.** Add deps, split, refine, echo for review — all safe,
    because the bead isn't `ralph-loop`-assigned, so the loop can't see it.
 3. **Release = hand off.** Once the bead is settled and its deps are confirmed,
    assign it to the loop: `bd update <id> -a=ralph-loop`. This is the real
-   commit point — the echo-back confirmation gates THIS step, not the create.
+   commit point — the echo-back confirmation gates this step, not the create.
 4. **Reclaim only a released bead the loop has not started.** To modify a
    released bead, follow these steps in order:
    a. **Check:** the loop is working on a different bead (another bead is
@@ -520,16 +520,16 @@ actual instructions buried lower down. Structure every bead description as:
 If the agent can satisfy paragraph one and stop, it will. Make paragraph one
 the complete instruction — everything below it is supporting evidence.
 
-### Project-management metadata does NOT belong in the description
+### Project-management metadata does not belong in the description
 
 The description is the executing agent's primary prompt. Everything in it
 becomes part of the iteration's context window and is treated as instruction.
-Project-tracking facts that live in bd's structured fields must NOT also be
+Project-tracking facts that live in bd's structured fields must not also be
 written as free text into the description — the duplication bloats the prompt,
 drifts from the structured field over time, and (worse) can be acted on
 literally by the agent.
 
-Specifically, do NOT include these as text in the description:
+Specifically, do not include these as text in the description:
 
 - **Labels** — pass via `--labels` on `bd create`; never write `Labels: …`
   or `LABELS: …` lines in the description
@@ -548,11 +548,11 @@ Specifically, do NOT include these as text in the description:
   after Z" all belong in the dep graph, not the description
 
 Out-of-scope guidance is the one exception: a short "Out of scope:" section
-that names files/behaviors the agent should NOT change IS useful as agent
+that names files/behaviors the agent should not change is useful as agent
 guardrail. Keep it to 1–3 lines and concrete (file or function names). If it
 balloons past that, those items are separate beads.
 
-The governing-spec reference is NOT project-management metadata and DOES
+The governing-spec reference is not project-management metadata and does
 belong in the description (see "Spec-conformance check"): naming the
 `docs/specs/` file and section — or the overarching refactor — a bead
 advances is architectural intent the executing agent works against, and the

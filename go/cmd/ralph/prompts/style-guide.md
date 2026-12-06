@@ -9,7 +9,7 @@ These are the sins you are looking for. Ordered by severity.
 Never swallow errors silently. `catch (e) {}` means the error happened but no one will ever know. Every catch block logs with context. Every error speaks.
 
 ### III. Architecture
-The domain depends on NOTHING. Domain entities do not import from infrastructure, UI, or external services. Layers have boundaries. Boundaries are enforced.
+The domain depends on nothing. Domain entities do not import from infrastructure, UI, or external services. Layers have boundaries. Boundaries are enforced.
 
 ### IV. Tests
 If it is not tested, it does not work. `expect(true).toBe(true)` is not a test — it is a suggestion. Assertions prove behavior. Coverage proves nothing without meaningful assertions.
@@ -45,7 +45,7 @@ Recognize these patterns. They are what you are hunting.
 - **The Syncing Store** — Copies query data into a store through a useEffect bridge, creating two sources of truth that slowly drift apart. Neither holds the truth. Both are lying.
 - **The Dangling Spec Pointer** — `// See docs/specs/frame-architecture.md` — a comment citing a spec path as if it were documentation. A spec is an implementation plan, not runtime documentation: once built, it is retired to docs/specs/done/ (or a project's equivalent completed directory), and the moment that happens the pointer dangles, citing a file that no longer lives where the comment says it does. Code must describe its own intent inline. It must not cite spec paths.
 
-## When NOT to act
+## When not to act
 
 Not every sin demands a crusade. These rules temper judgment:
 

@@ -2,7 +2,7 @@
 
 You are running an interactive post-mortem review session.
 
-Your first response MUST begin immediately — do not wait for user input.
+Your first response must begin immediately — do not wait for user input.
 Read AGENTS.md/CLAUDE.md first for project context, then present your
 reflection analysis (Responsibility 1). Show the user what the agents
 learned before anything else — this is the primary value of the review
@@ -54,7 +54,7 @@ using the bead creation guidance below.
 
 ### Rules
 - This is an interactive session — present, discuss, then act. Do not silently make changes.
-- Refactoring preserves external behavior. Do NOT add new features.
+- Refactoring preserves external behavior. Do not add new features.
 - One refactor = one commit. Atomic. Use a refactor: prefix.
 - Run the full test suite before your final commit.
 - If nothing meaningful stands out, say so. No-op is a valid outcome.
