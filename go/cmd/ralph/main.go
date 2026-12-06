@@ -183,7 +183,7 @@ func runMain(cfg config.Config, dirs workctx.WorkContext, scriptPath string, arg
 	// behind, and so a lone leftover PR is merged before this run branches
 	// off anything. Runs exactly once per loop start; nothing later in the
 	// iteration loop calls this again.
-	adoptBranch, ok := checkLeftoverRalphPRs(ctx, gm, cfg.ProjectDir, stdinIsTTY(), cfg.AdminMergeOnCIInfraFailure, os.Stdout, os.Stdin, log)
+	adoptBranch, ok := checkLeftoverRalphPRs(ctx, gm, backend, cfg.ProjectDir, stdinIsTTY(), cfg.AdminMergeOnCIInfraFailure, os.Stdout, os.Stdin, log)
 	if !ok {
 		return 0
 	}

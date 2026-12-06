@@ -2920,3 +2920,32 @@ func TestBD_ListOpenWithExternalRef_QueriesOpenOnlyAndKeepsLinkedBeads(t *testin
 		t.Errorf("ListOpenWithExternalRef() = %+v, want %+v", linked, want)
 	}
 }
+
+// Proves: PR ownership lookup sees beads of every status with their assignee
+// — a leftover PR's bead is already closed as "verified — merge pending", so
+// the query must not be limited to open beads — and drops unlinked beads.
+func TestBD_ListExternalRefs_QueriesAllStatusesWithAssignee(t *testing.T) {
+	var capturedArgs []string
+	runner := func(_ context.Context, dir string, args ...string) (string, error) {
+		capturedArgs = args
+		return `[{"id":"ralph-abc","status":"closed","assignee":"ralph-loop","external_ref":"https://github.com/o/r/pull/12"},{"id":"ralph-def","assignee":"ralph-task"},{"id":"ralph-ghi","assignee":"ralph-task","external_ref":"https://github.com/o/r/pull/13"}]`, nil
+	}
+	b := setupBD(t, runner)
+
+	refs, err := b.ListExternalRefs()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	wantArgs := []string{"list", "--all", "--json", "--limit=0"}
+	if !reflect.DeepEqual(capturedArgs, wantArgs) {
+		t.Errorf("bd args = %v, want %v", capturedArgs, wantArgs)
+	}
+	want := []ExternalRefInfo{
+		{ID: "ralph-abc", Assignee: "ralph-loop", ExternalRef: "https://github.com/o/r/pull/12"},
+		{ID: "ralph-ghi", Assignee: "ralph-task", ExternalRef: "https://github.com/o/r/pull/13"},
+	}
+	if !reflect.DeepEqual(refs, want) {
+		t.Errorf("ListExternalRefs() = %+v, want %+v", refs, want)
+	}
+}

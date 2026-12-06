@@ -12,6 +12,7 @@ import (
 	"github.com/brokenalarms/ralph/internal/config"
 	"github.com/brokenalarms/ralph/internal/git"
 	"github.com/brokenalarms/ralph/internal/logging"
+	"github.com/brokenalarms/ralph/internal/tasks"
 )
 
 // stdinIsTTY reports whether os.Stdin is an interactive terminal. A prompt
@@ -47,7 +48,7 @@ func readLineFromReader(ctx context.Context, r io.Reader) (string, error) {
 }
 
 // checkLeftoverRalphPRs detects ralph-authored PRs left open by prior runs
-// and, when any exist, resolves whether the new run should continue the
+// and, when any are owned by the loop (see loopOwnedPRs), resolves whether the new run should continue the
 // stack on top of the newest one or start fresh from origin/main. A lone
 // leftover PR based on the default branch is merged first (see
 // retryLoneLeftoverMerge), leaving nothing to resolve.
@@ -69,13 +70,13 @@ func readLineFromReader(ctx context.Context, r io.Reader) (string, error) {
 // warning, when stdin is not interactive — this also covers the common case
 // of ralph running under an orchestrator/supervisor with no attached
 // terminal.
-func checkLeftoverRalphPRs(ctx context.Context, gm git.Ops, projectDir string, interactive, adminMergeOnCIInfraFailure bool, w io.Writer, r io.Reader, log *logging.Logger) (adopt string, ok bool) {
+func checkLeftoverRalphPRs(ctx context.Context, gm git.Ops, backend tasks.Backend, projectDir string, interactive, adminMergeOnCIInfraFailure bool, w io.Writer, r io.Reader, log *logging.Logger) (adopt string, ok bool) {
 	openPRs, err := gm.ListOpenPRs(ctx, projectDir)
 	if err != nil {
 		log.Emit(logging.Opts{Level: logging.Warn}, "Leftover PR check: failed to list PRs: %v", err)
 		return "", true
 	}
-	leftover := git.LeftoverRalphPRs(openPRs)
+	leftover := leftoverLoopPRs(git.LeftoverRalphPRs(openPRs), backend, log)
 	if len(leftover) == 0 {
 		return "", true
 	}
@@ -113,6 +114,49 @@ func checkLeftoverRalphPRs(ctx context.Context, gm git.Ops, projectDir string, i
 	}
 	log.Emit(logging.Opts{Level: logging.Warn}, "Starting fresh from origin/main — %d leftover ralph PR(s) remain open and unmerged", len(leftover))
 	return "", true
+}
+
+// leftoverLoopPRs keeps only the leftover PRs the loop owns, logging each
+// other one as left alone. When ownership cannot be read every PR is treated
+// as foreign: a merge is never authorized by unknown ownership.
+func leftoverLoopPRs(leftover []git.PRInfo, backend tasks.Backend, log *logging.Logger) []git.PRInfo {
+	if len(leftover) == 0 {
+		return nil
+	}
+	refs, err := backend.ListExternalRefs()
+	if err != nil {
+		log.Emit(logging.Opts{Level: logging.Warn}, "Leftover PR check: failed to read PR ownership from beads, leaving all %d ralph PR(s) alone: %v", len(leftover), err)
+		return nil
+	}
+	owned, foreign := loopOwnedPRs(leftover, refs, config.LoopAssignee)
+	for _, pr := range foreign {
+		log.Emit(logging.Opts{}, "Open PR #%d (%s) is not owned by the loop — leaving it alone", pr.Number, pr.Head)
+	}
+	return owned
+}
+
+// loopOwnedPRs splits prs into those the loop owns and the rest. A PR is
+// owned when a bead assigned to loopAssignee links it by external-ref — the
+// loop records its PR there when it ships. Task-manager PRs carry another
+// assignee, and a PR with no bead (a human's) has no owner.
+func loopOwnedPRs(prs []git.PRInfo, refs []tasks.ExternalRefInfo, loopAssignee string) (owned, foreign []git.PRInfo) {
+	ownedNumbers := make(map[int]bool)
+	for _, ref := range refs {
+		if ref.Assignee != loopAssignee {
+			continue
+		}
+		if n := git.PRNumberFromRef(ref.ExternalRef); n > 0 {
+			ownedNumbers[n] = true
+		}
+	}
+	for _, pr := range prs {
+		if ownedNumbers[pr.Number] {
+			owned = append(owned, pr)
+		} else {
+			foreign = append(foreign, pr)
+		}
+	}
+	return owned, foreign
 }
 
 // retryLoneLeftoverMerge re-attempts the merge of a single leftover PR based

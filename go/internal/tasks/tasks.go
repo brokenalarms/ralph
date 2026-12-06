@@ -37,6 +37,14 @@ type ExternalRefTask struct {
 	ExternalRef string
 }
 
+// ExternalRefInfo is a bead of any status linked to an external reference,
+// with the assignee that owns the linked work.
+type ExternalRefInfo struct {
+	ID          string
+	Assignee    string
+	ExternalRef string
+}
+
 // SkippedTaskInfo is an open bead the loop skipped, awaiting triage.
 type SkippedTaskInfo struct {
 	ID     string
@@ -175,6 +183,11 @@ type Backend interface {
 	// in_progress) that carries an external reference — the input to the
 	// merged-but-open close check.
 	ListOpenWithExternalRef() ([]ExternalRefTask, error)
+
+	// ListExternalRefs returns every issue of any status that carries an
+	// external reference, with its assignee — the input to PR ownership
+	// checks, where the owning bead is often already closed.
+	ListExternalRefs() ([]ExternalRefInfo, error)
 
 	// SetMetadata sets a custom metadata key-value pair on a task.
 	SetMetadata(id, key, value string) error
