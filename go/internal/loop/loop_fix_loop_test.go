@@ -10,6 +10,7 @@ import (
 	"github.com/brokenalarms/ralph/internal/logging"
 	"github.com/brokenalarms/ralph/internal/testutil"
 	"github.com/brokenalarms/ralph/internal/verifier"
+	"github.com/brokenalarms/ralph/internal/verify"
 	"github.com/brokenalarms/ralph/internal/workctx"
 )
 
@@ -32,9 +33,53 @@ func (s stubFixCheck) evaluate(context.Context) checkOutcome {
 	return s.outcomes[len(s.outcomes)-1]
 }
 
+// stubFixRunnersConfig configures the runners the verifier creates for fix
+// agents and resumed iteration sessions. Results are played back one per run
+// in order, the last repeating; with none, every run completes. Every
+// RunConfig a runner receives is appended to Runs.
+type stubFixRunnersConfig struct {
+	Results []claude.Result
+	Runs    *[]claude.RunConfig
+}
+
+// newStubFixRunners returns the verifier runner factory for cfg. All runners
+// it creates share one playback position, since the verifier builds a fresh
+// runner per fix-agent run.
+func newStubFixRunners(cfg stubFixRunnersConfig) verifier.RunnerFactoryFunc {
+	shared := &stubFixRunner{cfg: cfg}
+	return func() verifier.Runner { return shared }
+}
+
+type stubFixRunner struct {
+	cfg  stubFixRunnersConfig
+	next int
+}
+
+func (s *stubFixRunner) Run(cfg claude.RunConfig) (claude.Result, error) {
+	if s.cfg.Runs != nil {
+		*s.cfg.Runs = append(*s.cfg.Runs, cfg)
+	}
+	if len(s.cfg.Results) == 0 {
+		return claude.Result{Completed: true}, nil
+	}
+	i := min(s.next, len(s.cfg.Results)-1)
+	s.next++
+	return s.cfg.Results[i], nil
+}
+
+func (s *stubFixRunner) StopStreaming() {}
+
+func (s *stubFixRunner) InjectMessage(_ string) error { return nil }
+
+const (
+	fixLoopTestWorkingModel = verify.ModelSonnet
+	fixLoopTestFixModel     = verify.ModelOpus
+)
+
 // newFixLoopTestLoop builds a minimal Loop wired with a stub git module and
-// a verifier whose fix-agent spawns are counted via spawnCount.
-func newFixLoopTestLoop(t *testing.T, gitCfg git.StubRepoConfig, spawnCount *int) *Loop {
+// a verifier whose fix-agent and resumed-session runs are played back and
+// recorded per fixRunners.
+func newFixLoopTestLoop(t *testing.T, gitCfg git.StubRepoConfig, fixRunners stubFixRunnersConfig) *Loop {
 	t.Helper()
 	dir, st := setupTestDir(t)
 	ralphDir := filepath.Join(dir, ".ralph")
@@ -50,6 +95,8 @@ func newFixLoopTestLoop(t *testing.T, gitCfg git.StubRepoConfig, spawnCount *int
 		Dirs:          workctx.WorkContext{ProjectDir: dir, WorkDir: dir, RalphDir: ralphDir, PromptsDir: promptsDir},
 		MaxIterations: 1,
 		CallsPerHour:  80,
+		WorkingModel:  fixLoopTestWorkingModel,
+		FixModel:      fixLoopTestFixModel,
 	}
 	return New(cfg, Modules{
 		State:       st,
@@ -57,10 +104,7 @@ func newFixLoopTestLoop(t *testing.T, gitCfg git.StubRepoConfig, spawnCount *int
 		TaskBackend: backend,
 		Logger:      logger,
 		Verifier: newTestVerifier(t, cfg, logger, verifierTestStubs{
-			newRunner: func() verifier.Runner {
-				*spawnCount++
-				return &stubRunner{result: claude.Result{Completed: true}}
-			},
+			newRunner: newStubFixRunners(fixRunners),
 		}),
 	})
 }
@@ -71,8 +115,8 @@ func newFixLoopTestLoop(t *testing.T, gitCfg git.StubRepoConfig, spawnCount *int
 // check or spawning a fix agent, and reports no skip reason so the task is
 // not skipped — it retries on the next iteration instead.
 func TestRunFixLoop_MovementGuard_AbortsWithoutEvaluatingOrSpawning(t *testing.T) {
-	spawnCount := 0
-	l := newFixLoopTestLoop(t, git.StubRepoConfig{CommitDroppedFromBranch: true}, &spawnCount)
+	var runs []claude.RunConfig
+	l := newFixLoopTestLoop(t, git.StubRepoConfig{CommitDroppedFromBranch: true}, stubFixRunnersConfig{Runs: &runs})
 
 	evalCalls := 0
 	passed, skipReason := l.runFixLoop(context.Background(), fixPlan{
@@ -93,16 +137,16 @@ func TestRunFixLoop_MovementGuard_AbortsWithoutEvaluatingOrSpawning(t *testing.T
 	if evalCalls != 0 {
 		t.Errorf("expected checks never evaluated once the guard trips, got %d calls", evalCalls)
 	}
-	if spawnCount != 0 {
-		t.Errorf("expected no fix agent spawned once the guard trips, got %d spawns", spawnCount)
+	if len(runs) != 0 {
+		t.Errorf("expected no fix agent spawned once the guard trips, got %d spawns", len(runs))
 	}
 }
 
 // Proves runFixLoop returns success immediately, with no fix-agent spawn,
 // when every check already passes.
 func TestRunFixLoop_ChecksPass_NoSpawn(t *testing.T) {
-	spawnCount := 0
-	l := newFixLoopTestLoop(t, git.StubRepoConfig{}, &spawnCount)
+	var runs []claude.RunConfig
+	l := newFixLoopTestLoop(t, git.StubRepoConfig{}, stubFixRunnersConfig{Runs: &runs})
 
 	evalCalls := 0
 	passed, skipReason := l.runFixLoop(context.Background(), fixPlan{
@@ -116,8 +160,8 @@ func TestRunFixLoop_ChecksPass_NoSpawn(t *testing.T) {
 	if !passed {
 		t.Errorf("expected runFixLoop to pass when checks already pass, got skipReason=%q", skipReason)
 	}
-	if spawnCount != 0 {
-		t.Errorf("expected no fix agent spawned when checks already pass, got %d spawns", spawnCount)
+	if len(runs) != 0 {
+		t.Errorf("expected no fix agent spawned when checks already pass, got %d spawns", len(runs))
 	}
 	if evalCalls != 1 {
 		t.Errorf("expected exactly one evaluation, got %d", evalCalls)
@@ -125,10 +169,12 @@ func TestRunFixLoop_ChecksPass_NoSpawn(t *testing.T) {
 }
 
 // Proves runFixLoop spawns exactly maxAttempts fix agents before giving up,
-// and formats the returned skip reason from plan.exhaustedFormat.
+// and formats the returned skip reason from plan.exhaustedFormat. The plan
+// carries no session to resume (as for post-ship fix flows), so every attempt
+// is a cold fix agent on the fix model.
 func TestRunFixLoop_ExhaustsAttempts_ReturnsFormattedSkipReason(t *testing.T) {
-	spawnCount := 0
-	l := newFixLoopTestLoop(t, git.StubRepoConfig{}, &spawnCount)
+	var runs []claude.RunConfig
+	l := newFixLoopTestLoop(t, git.StubRepoConfig{}, stubFixRunnersConfig{Runs: &runs})
 
 	evalCalls := 0
 	passed, skipReason := l.runFixLoop(context.Background(), fixPlan{
@@ -146,7 +192,12 @@ func TestRunFixLoop_ExhaustsAttempts_ReturnsFormattedSkipReason(t *testing.T) {
 	if skipReason != want {
 		t.Errorf("expected skip reason %q, got %q", want, skipReason)
 	}
-	if spawnCount != 2 {
-		t.Errorf("expected 2 fix agent spawns, got %d", spawnCount)
+	if len(runs) != 2 {
+		t.Fatalf("expected 2 fix agent spawns, got %d", len(runs))
+	}
+	for i, run := range runs {
+		if run.ResumeSessionID != "" || run.Model != fixLoopTestFixModel {
+			t.Errorf("run %d: a plan with no session must use the cold fix agent on %s, got model %q resume %q", i+1, fixLoopTestFixModel, run.Model, run.ResumeSessionID)
+		}
 	}
 }

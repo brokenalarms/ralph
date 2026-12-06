@@ -50,12 +50,22 @@ type fixPlan struct {
 	// the start of every attempt (see runFixLoop's movement guard).
 	signalTimeHead string
 	logDomain      logging.Domain
+	// resumeSessionID, when non-empty, is the iteration agent's session: the
+	// first fix attempt resumes it (on resumeModel) instead of spawning a
+	// cold fix agent. Empty for fix flows with no iteration session to resume.
+	resumeSessionID string
+	resumeModel     string
 }
 
 // runFixLoop is the generic "evaluate checks -> spawn fix agent ->
 // re-evaluate" retry cycle shared by every fix-and-retry flow. Sequencing
 // (attempt counters, exhaustion, the fix-agent spawn) is owned here;
 // plan.checks supply only pass/fail data via their evaluate method.
+//
+// The first attempt of a plan carrying resumeSessionID resumes the iteration
+// agent's session, so the agent that wrote the code repairs it with its full
+// context. Later attempts — and a first attempt whose session cannot be
+// resumed — use a cold fix agent as the independent second look.
 //
 // Before consuming each attempt, runFixLoop asserts plan.signalTimeHead
 // (when set) is still an ancestor of HEAD — a worktree reset between
@@ -103,23 +113,46 @@ func (l *Loop) runFixLoop(ctx context.Context, plan fixPlan) (bool, string) {
 		}
 		l.logger.Emit(logging.Opts{Domain: plan.logDomain, Level: logging.Warn}, "%s (attempt %d/%d)", plan.spawnDescription, attempts, plan.maxAttempts)
 
-		vars := make(map[string]string, len(plan.spawnVars)+1)
-		for k, v := range plan.spawnVars {
-			vars[k] = v
-		}
-		vars["{{TEST_OUTPUT}}"] = strings.Join(failures, "\n\n")
-
-		result := l.verifier.SpawnFixAgent(verifier.FixAgentInput{
-			Ctx:         ctx,
-			Template:    plan.spawnTemplate,
-			Vars:        vars,
-			Attempt:     attempts,
-			WorkDir:     plan.workDir,
-			RawLogPath:  plan.rawLogPath,
-			Description: plan.spawnDescription,
-		})
-		if !result.Completed {
+		failureOutput := strings.Join(failures, "\n\n")
+		if !l.runFixAttempt(ctx, plan, attempts, failureOutput).Completed {
 			return false, ""
 		}
 	}
+}
+
+// runFixAttempt runs the one agent that repairs the failures of a single
+// fix-loop attempt: the resumed iteration session on the first attempt when
+// the plan has one, otherwise (or when that resume fails) a cold fix agent.
+func (l *Loop) runFixAttempt(ctx context.Context, plan fixPlan, attempt int, failureOutput string) verifier.FixAgentResult {
+	if attempt == 1 && plan.resumeSessionID != "" {
+		result := l.verifier.ResumeIterationAgent(verifier.ResumeInput{
+			Ctx:           ctx,
+			SessionID:     plan.resumeSessionID,
+			Model:         plan.resumeModel,
+			FailureKind:   plan.spawnDescription,
+			FailureOutput: failureOutput,
+			WorkDir:       plan.workDir,
+			RawLogPath:    plan.rawLogPath,
+		})
+		if !result.ResumeFailed {
+			return result
+		}
+		l.logger.Emit(logging.Opts{Domain: plan.logDomain, Level: logging.Warn}, "Iteration session %s could not be resumed — falling back to a cold fix agent", plan.resumeSessionID)
+	}
+
+	vars := make(map[string]string, len(plan.spawnVars)+1)
+	for k, v := range plan.spawnVars {
+		vars[k] = v
+	}
+	vars["{{TEST_OUTPUT}}"] = failureOutput
+
+	return l.verifier.SpawnFixAgent(verifier.FixAgentInput{
+		Ctx:         ctx,
+		Template:    plan.spawnTemplate,
+		Vars:        vars,
+		Attempt:     attempt,
+		WorkDir:     plan.workDir,
+		RawLogPath:  plan.rawLogPath,
+		Description: plan.spawnDescription,
+	})
 }

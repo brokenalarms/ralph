@@ -241,7 +241,7 @@ func TestPoll_FeedbackTakesPriorityOverCompletion(t *testing.T) {
 		RawLog:       rawLog,
 		PollInterval: 100 * time.Millisecond,
 		FeedbackFile: feedbackFile,
-		OnComplete: func(summary string) bool {
+		OnComplete: func(Completion) bool {
 			t.Error("OnComplete should not be called when feedback takes priority")
 			return true
 		},
@@ -286,7 +286,7 @@ func TestRun_FeedbackDuringOnCompleteBlockRestartsAgent(t *testing.T) {
 		RawLog:       rawLog,
 		PollInterval: 100 * time.Millisecond,
 		FeedbackFile: feedbackFile,
-		OnComplete: func(summary string) bool {
+		OnComplete: func(Completion) bool {
 			once.Do(func() { close(onCompleteEntered) })
 			// Block for 5s (as a real verification would) to validate that
 			// feedback detection interrupts the callback rather than waiting for
@@ -1023,7 +1023,7 @@ func TestRun_FixAgentThrottleDuringOnCompleteReportsRateLimited(t *testing.T) {
 		Prompt:       "test",
 		RawLog:       rawLog,
 		PollInterval: 50 * time.Millisecond,
-		OnComplete: func(summary string) bool {
+		OnComplete: func(Completion) bool {
 			f, err := os.OpenFile(rawLog, os.O_APPEND|os.O_WRONLY, 0o644)
 			if err != nil {
 				t.Error(err)
@@ -2406,7 +2406,7 @@ func TestRun_DetectsNoCodeNeededOutcome(t *testing.T) {
 		Prompt:       "echo test",
 		RawLog:       rawLog,
 		PollInterval: 100 * time.Millisecond,
-		OnComplete: func(summary string) bool {
+		OnComplete: func(Completion) bool {
 			onCompleteCalled = true
 			return true
 		},
