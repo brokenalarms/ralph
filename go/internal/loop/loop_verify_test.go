@@ -1422,3 +1422,67 @@ func TestRunVerifyPipeline_NoCodeNeeded_TreeUnchanged_ZeroTestExecutions(t *test
 		t.Errorf("expected zero additional full-suite executions in the post-agent pipeline (all cache hits), got %d total executions", got)
 	}
 }
+
+// The LLM verifier is told what the pipeline's own test run reported, so a
+// "test command passes" criterion is judged from that result rather than the
+// verifier running tests itself. A project with no test command yields the
+// skipped fragment; one whose test command passes yields the passed fragment.
+func TestOnSignal_LLMVerify_ReceivesPipelineTestOutcome(t *testing.T) {
+	cases := map[string]struct {
+		hasTestCommand bool
+		fragment       string
+	}{
+		"no test command":     {fragment: "status-verify-tests-skipped.md"},
+		"test command passes": {hasTestCommand: true, fragment: "status-verify-tests-passed.md"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir, st := setupTestDir(t)
+			ralphDir := filepath.Join(dir, ".ralph")
+			promptsDir := filepath.Join(dir, "prompts")
+			os.MkdirAll(promptsDir, 0o755)
+			os.WriteFile(filepath.Join(promptsDir, "verify-review.md"), []byte("OUTCOME={{TEST_OUTCOME}}"), 0o644)
+			for _, f := range []string{"status-verify-tests-skipped.md", "status-verify-tests-passed.md", "status-verify-tests-not-run.md", "status-verify-tests-failed.md"} {
+				os.WriteFile(filepath.Join(promptsDir, f), []byte(f), 0o644)
+			}
+			if !tc.hasTestCommand {
+				if err := os.Remove(filepath.Join(dir, "Makefile")); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir, DiffFullResult: "+ stub diff"})
+			cfg := Config{
+				Dirs:          workctx.WorkContext{ProjectDir: dir, WorkDir: dir, RalphDir: ralphDir, PromptsDir: promptsDir},
+				MaxIterations: 5,
+				CallsPerHour:  80,
+			}
+			var prompts []string
+			logger := logging.New(nil)
+			l := New(cfg, Modules{
+				State:       st,
+				Git:         gm,
+				TaskBackend: &testutil.StubBackend{Remaining: 1, Total: 1, Description: "test task"},
+				Logger:      logger,
+				Verifier: newTestVerifier(t, cfg, logger, verifierTestStubs{
+					querier: &stubQuerier{fn: func(ctx context.Context, workDir, prompt, model string) (string, error) {
+						prompts = append(prompts, prompt)
+						return approveVerdict("looks good"), nil
+					}},
+				}),
+			})
+
+			verified, _ := l.runVerifyPipeline(verifyPipelineInput{
+				ctx: context.Background(), headBefore: "abc123",
+				workDir: dir, rawLogPath: filepath.Join(ralphDir, "raw.log"),
+				taskID: "test-123", nextTask: "Test task",
+			})
+			if !verified {
+				t.Fatal("expected verification to pass")
+			}
+			if len(prompts) != 1 || prompts[0] != "OUTCOME="+tc.fragment {
+				t.Fatalf("verifier prompts = %q, want one prompt carrying %s", prompts, tc.fragment)
+			}
+		})
+	}
+}

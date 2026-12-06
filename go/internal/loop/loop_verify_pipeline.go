@@ -29,6 +29,9 @@ type verifyPipelineInput struct {
 	agentSummary    string // agent's explanation (for no-code-needed verification)
 	sessionID       string // iteration agent's Claude session; the first fix attempt resumes it
 	agentModel      string // model the iteration agent ran on, reused when resuming its session
+	// testOutcome is written by every testCheck in this pipeline run and read
+	// by llmVerifyCheck, so the verifier is told the latest test result.
+	testOutcome *verify.TestOutcome
 }
 
 // runVerifyPipeline runs the full post-signal verification sequence: commit
@@ -93,6 +96,9 @@ func (l *Loop) runVerifyPipeline(p verifyPipelineInput) (verified bool, skipReas
 	taskDesc := l.taskDescription(p.taskID)
 	taskAccept := l.taskAcceptance(p.taskID)
 
+	testOutcome := verify.TestsNotRun
+	p.testOutcome = &testOutcome
+
 	maxTestFix := l.maxTestFixAttempts()
 	maxLLMVerify := l.maxLLMVerifyAttempts()
 
@@ -138,12 +144,16 @@ func (l *Loop) runVerifyPipeline(p verifyPipelineInput) (verified bool, skipReas
 type testCheck struct {
 	l       *Loop
 	workDir string
+	outcome *verify.TestOutcome
 }
 
 func (c testCheck) name() string { return "tests" }
 
 func (c testCheck) evaluate(ctx context.Context) checkOutcome {
 	result, _ := c.l.verifier.RunTests(ctx, c.workDir)
+	if c.outcome != nil {
+		*c.outcome = verify.OutcomeOf(result)
+	}
 	if result.ScriptMissing {
 		c.l.logger.Emit(logging.Opts{Level: logging.Warn}, "No ralph:verify script — skipping test verification. Add a verify script for stronger guarantees.")
 		return checkOutcome{Passed: true}
@@ -178,7 +188,7 @@ func (c compileCheck) evaluate(ctx context.Context) checkOutcome {
 // re-run" retry cycle, run through runFixLoop.
 func (l *Loop) testFixPlan(p verifyPipelineInput, taskAccept string, maxAttempts int) fixPlan {
 	return fixPlan{
-		checks: []fixCheck{testCheck{l: l, workDir: p.workDir}},
+		checks: []fixCheck{testCheck{l: l, workDir: p.workDir, outcome: p.testOutcome}},
 		spawnVars: map[string]string{
 			"{{TASK_TITLE}}":       p.nextTask,
 			"{{TASK_DESCRIPTION}}": l.loadFixContext("status-tests-failure-context.md", taskAccept),
@@ -238,6 +248,13 @@ type llmVerifyCheck struct {
 
 func (c llmVerifyCheck) name() string { return "llm-verify" }
 
+func (c llmVerifyCheck) testOutcome() verify.TestOutcome {
+	if c.p.testOutcome == nil {
+		return verify.TestsNotRun
+	}
+	return *c.p.testOutcome
+}
+
 func (c llmVerifyCheck) evaluate(ctx context.Context) checkOutcome {
 	diff, diffSource := c.l.fetchVerifyDiff(ctx, c.p.taskID, c.p.headBefore, c.p.signalTimeHead)
 
@@ -272,6 +289,7 @@ func (c llmVerifyCheck) evaluate(ctx context.Context) checkOutcome {
 		Attempt:      *c.attempt,
 		NoCodeNeeded: c.p.noCodeNeeded,
 		AgentSummary: c.p.agentSummary,
+		TestOutcome:  c.testOutcome(),
 	})
 	if llmResult.Inconclusive {
 		c.l.logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Error},
@@ -288,13 +306,15 @@ func (c llmVerifyCheck) evaluate(ctx context.Context) checkOutcome {
 // spawn fix agent; re-fetch fresh diff; re-verify" retry cycle, run through
 // runFixLoop. Composing llmVerifyCheck with testCheck means a post-fix test
 // failure feeds into the next fix attempt (bounded by maxAttempts) instead
-// of bailing the whole verification outright.
+// of bailing the whole verification outright. testCheck runs first so the
+// verifier is told the outcome for the tree it is judging, not the tree
+// before the last fix agent ran.
 func (l *Loop) llmVerifyFixPlan(p verifyPipelineInput, taskDesc, taskAccept string, maxAttempts int) fixPlan {
 	attempt := 0
 	return fixPlan{
 		checks: []fixCheck{
+			testCheck{l: l, workDir: p.workDir, outcome: p.testOutcome},
 			llmVerifyCheck{l: l, p: p, taskDesc: taskDesc, taskAccept: taskAccept, attempt: &attempt},
-			testCheck{l: l, workDir: p.workDir},
 		},
 		spawnVars: map[string]string{
 			"{{TASK_TITLE}}":          p.nextTask,

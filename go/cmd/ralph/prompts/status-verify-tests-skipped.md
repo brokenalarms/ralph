@@ -1,0 +1,1 @@
+Test outcome: the project has no test command, so the orchestrator skipped the test run. A criterion requiring the test command to pass cannot be satisfied by this diff and is outside the agent's control.
