@@ -15,9 +15,10 @@ import (
 	"github.com/brokenalarms/ralph/internal/logging"
 )
 
-// Run spawns a Claude process and returns when it exits or is killed (idle,
-// wall-clock, rate limit, compaction, user feedback). Completion is read from
-// the agent's structured output in the final result event of the raw log.
+// Run spawns a Claude process and returns when it exits, delivers its
+// structured completion, or is killed (idle, wall-clock, rate limit,
+// compaction, user feedback). Completion is read from the agent's structured
+// output in the first completing result event of the raw log.
 func (r *Runner) Run(cfg RunConfig) (Result, error) {
 	// Worktree invariant: refuse to spawn an agent in the project root or
 	// with an empty cwd. See Runner.ProjectDir for rationale.
@@ -267,10 +268,20 @@ func gracefulKill(cmd *exec.Cmd, processDone <-chan struct{}) {
 	}
 }
 
-// stopProcessGroup kills cmd and all its descendants. Uses multiple
-// mechanisms for reliability: pkill -P (by parent PID, matching bash
-// ralph's cleanup pattern), process group kill, and direct kill.
+// stopProcessGroup kills cmd and all its descendants and reaps cmd.
 func stopProcessGroup(cmd *exec.Cmd) {
+	if cmd == nil || cmd.Process == nil {
+		return
+	}
+	killProcessTree(cmd)
+	_ = cmd.Wait()
+}
+
+// killProcessTree signals cmd and all its descendants with SIGKILL without
+// reaping cmd, for callers whose own goroutine owns cmd.Wait(). Uses multiple
+// mechanisms for reliability: pkill -P (by parent PID, matching bash ralph's
+// cleanup pattern), process group kill, and direct kill.
+func killProcessTree(cmd *exec.Cmd) {
 	if cmd == nil || cmd.Process == nil {
 		return
 	}
@@ -287,6 +298,4 @@ func stopProcessGroup(cmd *exec.Cmd) {
 
 	// Direct kill as final fallback.
 	_ = cmd.Process.Kill()
-
-	_ = cmd.Wait()
 }

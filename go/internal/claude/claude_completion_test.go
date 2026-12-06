@@ -19,11 +19,12 @@ import (
 // verification or ship.
 func TestParseCompletion(t *testing.T) {
 	tests := []struct {
-		name    string
-		log     string
-		ok      bool
-		outcome Outcome
-		summary string
+		name      string
+		log       string
+		ok        bool
+		outcome   Outcome
+		summary   string
+		sessionID string
 	}{
 		{
 			name:    "changed outcome",
@@ -56,11 +57,26 @@ func TestParseCompletion(t *testing.T) {
 			log:  `{"type":"result","subtype":"success","is_error":false,"session_id":"s1","structured_output":{"outcome":"maybe","summary":"x"}}`,
 		},
 		{
-			name:    "last result event wins",
-			log:     resultEventLine(OutcomeNoCodeNeeded, "first", "s1") + "\n" + resultEventLine(OutcomeChanged, "second", "s2"),
-			ok:      true,
-			outcome: OutcomeChanged,
-			summary: "second",
+			name:      "first completion wins",
+			log:       resultEventLine(OutcomeNoCodeNeeded, "first", "s1") + "\n" + resultEventLine(OutcomeChanged, "second", "s2"),
+			ok:        true,
+			outcome:   OutcomeNoCodeNeeded,
+			summary:   "first",
+			sessionID: "s1",
+		},
+		{
+			name: "completion followed by the null result a stopped session appends",
+			log: `{"type":"result","subtype":"error_during_execution","is_error":true,"num_turns":2,"session_id":"s0"}` + "\n" +
+				resultEventLine(OutcomeChanged, "delivered", "s1") + "\n" +
+				`{"type":"result","subtype":"success","is_error":false,"session_id":"s1","structured_output":null}`,
+			ok:        true,
+			outcome:   OutcomeChanged,
+			summary:   "delivered",
+			sessionID: "s1",
+		},
+		{
+			name: "only result has null structured output",
+			log:  `{"type":"result","subtype":"success","is_error":false,"session_id":"s1","structured_output":null}`,
 		},
 	}
 	for _, tc := range tests {
@@ -74,6 +90,9 @@ func TestParseCompletion(t *testing.T) {
 			}
 			if c.Outcome != tc.outcome || c.Summary != tc.summary {
 				t.Errorf("got (%q, %q), want (%q, %q)", c.Outcome, c.Summary, tc.outcome, tc.summary)
+			}
+			if tc.sessionID != "" && c.SessionID != tc.sessionID {
+				t.Errorf("SessionID = %q, want %q", c.SessionID, tc.sessionID)
 			}
 		})
 	}
@@ -332,4 +351,80 @@ func TestRun_KilledRunReportsSessionID(t *testing.T) {
 	if result.SessionID != "sess-killed" {
 		t.Errorf("SessionID = %q, want sess-killed", result.SessionID)
 	}
+}
+
+// An agent can deliver its structured completion and still not exit, because
+// a background task it started (e.g. a test run) keeps the process alive. The
+// run must end on that completion — not wait for the idle watchdog to kill the
+// agent and discard the result — and must take the agent's background task
+// down with it.
+func TestRun_CompletionStopsAgentKeptAliveByBackgroundTask(t *testing.T) {
+	dir := t.TempDir()
+	rawLog := filepath.Join(dir, "raw.log")
+	agentPidFile := filepath.Join(dir, "agent.pid")
+	childPidFile := filepath.Join(dir, "child.pid")
+	runner := Runner{Logger: &testLogger{}}
+	idle := 3 * time.Second
+	cfg := RunConfig{
+		WorkDir:      dir,
+		RalphDir:     dir,
+		Prompt:       "test",
+		RawLog:       rawLog,
+		PollInterval: 50 * time.Millisecond,
+		Timeouts:     Timeouts{Idle: idle},
+	}
+
+	script := `echo $$ > "$1"; sleep 30 & echo $! > "$2"; printf '%s\n' "$0"; wait`
+	start := time.Now()
+	result := runWithCommand(t, &runner, cfg, "sh", "-c", script,
+		resultEventLine(OutcomeNoCodeNeeded, "already fixed", "sess-bg"), agentPidFile, childPidFile)
+	elapsed := time.Since(start)
+
+	if !result.Completed || result.IdleTimeout {
+		t.Fatalf("expected a completed run without idle timeout, got %+v", result)
+	}
+	if result.Summary != "already fixed" || result.SessionID != "sess-bg" {
+		t.Errorf("got summary %q session %q, want the delivered completion", result.Summary, result.SessionID)
+	}
+	if elapsed >= idle {
+		t.Errorf("run took %s, want it to end before the %s idle timeout", elapsed, idle)
+	}
+	testutil.WaitProcessGone(t, 2*time.Second, strings.TrimSpace(readFile(t, agentPidFile)))
+	testutil.WaitProcessGone(t, 2*time.Second, strings.TrimSpace(readFile(t, childPidFile)))
+}
+
+// Only a valid completion ends the run early. A result event without
+// structured output leaves the agent running until it exits or a kill
+// condition fires, exactly as before.
+func TestRun_InvalidResultEventDoesNotStopAgent(t *testing.T) {
+	dir := t.TempDir()
+	rawLog := filepath.Join(dir, "raw.log")
+	runner := Runner{Logger: &testLogger{}}
+	cfg := RunConfig{
+		WorkDir:      dir,
+		RalphDir:     dir,
+		Prompt:       "test",
+		RawLog:       rawLog,
+		PollInterval: 50 * time.Millisecond,
+		Timeouts:     Timeouts{Idle: 300 * time.Millisecond},
+	}
+
+	event := `{"type":"result","subtype":"success","is_error":false,"session_id":"s1","structured_output":null}`
+	result := runWithCommand(t, &runner, cfg, "sh", "-c", `printf '%s\n' "$0"; sleep 5`, event)
+
+	if !result.IdleTimeout {
+		t.Fatalf("expected the idle timeout to end the run, got %+v", result)
+	}
+	if result.Completed {
+		t.Error("a result without structured output must not report Completed")
+	}
+}
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
 }

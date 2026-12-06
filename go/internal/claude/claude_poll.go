@@ -104,6 +104,9 @@ type newLinesScan struct {
 	rateLimit          rateLimitScan
 	// System status events (type=system, subtype=status) detected in this scan.
 	statusEvents []string
+	// completed is true when a scanned line is a result event carrying a
+	// valid structured completion.
+	completed bool
 }
 
 // rateLimitEvent is a single parsed rate_limit_event, as returned by
@@ -221,6 +224,11 @@ func scanNewLines(rawLog string, lastOffset *int64) newLinesScan {
 				rateLimitType:  rateLimitType,
 				utilization:    utilization,
 			})
+		}
+		if ev, ok := decodeResultEvent([]byte(line)); ok {
+			if _, ok := ev.completion(); ok {
+				result.completed = true
+			}
 		}
 		if status := parseSystemStatusEvent(line); status != "" {
 			result.statusEvents = append(result.statusEvents, status)
@@ -393,9 +401,10 @@ func (r *Runner) checkTimeouts(cfg RunConfig, cmd *exec.Cmd, processDone chan st
 }
 
 // drainExitedRun scans the raw log lines written between the last poll tick
-// and process exit. An agent that ends its turn exits on its own, so its
-// final events (status, compaction, rate limit) can land after the last
-// tick; without this they would never be logged or classified.
+// and process exit. An agent with no background task left exits on its own
+// after ending its turn, so its final events (status, compaction, rate
+// limit) can land after the last tick; without this they would never be
+// logged or classified.
 func (r *Runner) drainExitedRun(cfg RunConfig, logOffset *int64, runStart time.Time, rl *rateLimitLogger) Result {
 	if cfg.RawLog == "" {
 		return Result{}
@@ -416,9 +425,21 @@ func (r *Runner) drainExitedRun(cfg RunConfig, logOffset *int64, runStart time.T
 	return Result{}
 }
 
-// poll watches the running agent on a ticker: process exit, user feedback,
-// rate limits, compaction, and idle/wall-clock timeouts. logStart is the raw
-// log offset where this run's output begins.
+// stopDeliveredAgent ends a run whose agent has delivered its structured
+// completion but not exited. The CLI keeps the process alive after its result
+// event while a background task the agent started is running, and runs a
+// further turn when that task finishes, so ralph stops the agent and every
+// descendant instead of waiting.
+func (r *Runner) stopDeliveredAgent(cfg RunConfig, cmd *exec.Cmd, processDone <-chan struct{}) Result {
+	r.Logger.Emit(logging.Opts{Domain: logging.LLM, Model: cfg.Model}, "Agent delivered its result — stopping the agent process")
+	killProcessTree(cmd)
+	<-processDone
+	return Result{}
+}
+
+// poll watches the running agent on a ticker: process exit, delivered
+// completion, user feedback, rate limits, compaction, and idle/wall-clock
+// timeouts. logStart is the raw log offset where this run's output begins.
 func (r *Runner) poll(cmd *exec.Cmd, cfg RunConfig, logStart int64) Result {
 	if cfg.Ctx == nil {
 		cfg.Ctx = context.Background()
@@ -479,6 +500,7 @@ func (r *Runner) poll(cmd *exec.Cmd, cfg RunConfig, logStart int64) Result {
 			}
 
 			// Scan new log lines for content activity and rate limit events.
+			completionDelivered := false
 			if cfg.RawLog != "" {
 				scan := scanNewLines(cfg.RawLog, &logOffset)
 				if scan.hasActivity {
@@ -508,10 +530,15 @@ func (r *Runner) poll(cmd *exec.Cmd, cfg RunConfig, logStart int64) Result {
 					gracefulKill(cmd, processDone)
 					return Result{RateLimited: true, ResetAt: resetAt}
 				}
+				completionDelivered = scan.completed
 			}
 
 			if res, done := r.checkFeedback(cfg, cmd, processDone); done {
 				return res
+			}
+
+			if completionDelivered {
+				return r.stopDeliveredAgent(cfg, cmd, processDone)
 			}
 
 			r.emitHeartbeat(cfg, heartbeatInterval, lastActivity, &lastEmit, activitySeen, latestActivity)
