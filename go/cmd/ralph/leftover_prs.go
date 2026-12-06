@@ -70,8 +70,20 @@ func readLineFromReader(ctx context.Context, r io.Reader) (string, error) {
 // warning, when stdin is not interactive — this also covers the common case
 // of ralph running under an orchestrator/supervisor with no attached
 // terminal.
-func checkLeftoverRalphPRs(ctx context.Context, gm git.Ops, backend tasks.Backend, projectDir string, interactive, adminMergeOnCIInfraFailure bool, w io.Writer, r io.Reader, log *logging.Logger) (adopt string, ok bool) {
-	openPRs, err := gm.ListOpenPRs(ctx, projectDir)
+type leftoverPRCheck struct {
+	GM                         git.Ops
+	Backend                    tasks.Backend
+	ProjectDir                 string
+	Interactive                bool
+	AdminMergeOnCIInfraFailure bool
+	Out                        io.Writer
+	In                         io.Reader
+	Log                        *logging.Logger
+}
+
+func checkLeftoverRalphPRs(ctx context.Context, c leftoverPRCheck) (adopt string, ok bool) {
+	gm, backend, log := c.GM, c.Backend, c.Log
+	openPRs, err := gm.ListOpenPRs(ctx, c.ProjectDir)
 	if err != nil {
 		log.Emit(logging.Opts{Level: logging.Warn}, "Leftover PR check: failed to list PRs: %v", err)
 		return "", true
@@ -81,11 +93,11 @@ func checkLeftoverRalphPRs(ctx context.Context, gm git.Ops, backend tasks.Backen
 		return "", true
 	}
 
-	if retryLoneLeftoverMerge(ctx, gm, leftover, adminMergeOnCIInfraFailure, log) {
+	if retryLoneLeftoverMerge(ctx, gm, leftover, c.AdminMergeOnCIInfraFailure, log) {
 		return "", true
 	}
 
-	if !interactive {
+	if !c.Interactive {
 		log.Emit(logging.Opts{Level: logging.Warn}, "%d ralph PR(s) left open from a prior run — non-interactive stdin, starting fresh from main:", len(leftover))
 		for _, pr := range leftover {
 			log.Emit(logging.Opts{Level: logging.Warn}, "  #%d %s", pr.Number, pr.Head)
@@ -94,16 +106,16 @@ func checkLeftoverRalphPRs(ctx context.Context, gm git.Ops, backend tasks.Backen
 	}
 
 	top := leftover[0]
-	fmt.Fprintf(w, "\n%s[ralph v%s (go)]%s %d ralph PR(s) left open from a prior run:\n", logging.Yellow, config.Version, logging.Reset, len(leftover))
+	fmt.Fprintf(c.Out, "\n%s[ralph v%s (go)]%s %d ralph PR(s) left open from a prior run:\n", logging.Yellow, config.Version, logging.Reset, len(leftover))
 	for _, pr := range leftover {
-		fmt.Fprintf(w, "  #%d %s\n", pr.Number, pr.Head)
+		fmt.Fprintf(c.Out, "  #%d %s\n", pr.Number, pr.Head)
 	}
-	fmt.Fprintf(w, "  y — continue the stack on top of #%d (new work branches from it)\n", top.Number)
-	fmt.Fprintf(w, "  n — start fresh from origin/main (#%d stays open and may go stale as main advances)\n", top.Number)
-	fmt.Fprintf(w, "  Ctrl-C — quit; run 'ralph merge %d' to drain the stack first\n", top.Number)
-	fmt.Fprintf(w, "Continue the stack? (y/n) ")
+	fmt.Fprintf(c.Out, "  y — continue the stack on top of #%d (new work branches from it)\n", top.Number)
+	fmt.Fprintf(c.Out, "  n — start fresh from origin/main (#%d stays open and may go stale as main advances)\n", top.Number)
+	fmt.Fprintf(c.Out, "  Ctrl-C — quit; run 'ralph merge %d' to drain the stack first\n", top.Number)
+	fmt.Fprintf(c.Out, "Continue the stack? (y/n) ")
 
-	answer, err := readLineFromReader(ctx, r)
+	answer, err := readLineFromReader(ctx, c.In)
 	if err != nil {
 		return "", false
 	}
