@@ -597,7 +597,7 @@ func NewForTest(cfg Config, ghCfg StubGitHubConfig) Ops {
 		copilotOpportunisticTimeout: cfg.CopilotOpportunisticTimeout,
 		codeRabbitTimeout:           cfg.CodeRabbitTimeout,
 		configVerify:                cfg.ConfigVerify,
-		testTimeout:                 cfg.TestTimeout,
+		testIdleTimeout:                 cfg.TestIdleTimeout,
 		github:                      newStubGitHub(ghCfg),
 		state:                       newStateStore(cfg.RalphDir),
 	}

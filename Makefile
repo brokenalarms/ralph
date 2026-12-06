@@ -10,7 +10,7 @@ build:
 	go build -C go -ldflags '$(LDFLAGS)' -o ../$(BINARY) ./cmd/ralph
 
 test:
-	go test -C go ./... -failfast
+	go test -C go -v ./... -failfast
 
 install: build
 	install -d $(BINDIR)

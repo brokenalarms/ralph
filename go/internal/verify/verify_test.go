@@ -2,6 +2,7 @@ package verify
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -176,20 +177,25 @@ func TestRunTests_PassingTests(t *testing.T) {
 	}
 }
 
-// Default test timeout in config is 5 minutes — enough for ralph's own suite (~3 min)
-// without masking genuinely hanging tests.
-func TestTestTimeout_Default(t *testing.T) {
+// The default idle limit is 3 minutes of silence: a suite that prints per
+// test only goes quiet for one test's duration, so that much silence means a
+// hang even on a loaded machine, while a long but progressing suite is never
+// cut off.
+func TestTestIdleTimeout_Default(t *testing.T) {
 	defaults := config.Defaults()
-	if defaults.TestTimeout != 5*time.Minute {
-		t.Errorf("config.Defaults().TestTimeout = %v, want 5m", defaults.TestTimeout)
+	if defaults.TestIdleTimeout != 3*time.Minute {
+		t.Errorf("config.Defaults().TestIdleTimeout = %v, want 3m", defaults.TestIdleTimeout)
+	}
+	if DefaultTestIdleTimeout != defaults.TestIdleTimeout {
+		t.Errorf("DefaultTestIdleTimeout = %v, want it to match the config default %v", DefaultTestIdleTimeout, defaults.TestIdleTimeout)
 	}
 	if defaults.CompileCheckTimeout != 60*time.Second {
 		t.Errorf("config.Defaults().CompileCheckTimeout = %v, want 60s", defaults.CompileCheckTimeout)
 	}
 }
 
-// RunTests fails when its internal timeout expires, proving that
-// a hanging test suite (unresolved promise, open handle) doesn't
+// RunTests stops a test command that prints nothing for the idle timeout,
+// proving that a hanging test suite (unresolved promise, open handle) doesn't
 // block the loop indefinitely.
 func TestRunTests_Timeout(t *testing.T) {
 	dir := t.TempDir()
@@ -199,8 +205,8 @@ func TestRunTests_Timeout(t *testing.T) {
 	if result.Passed {
 		t.Error("expected tests to fail when timeout expires")
 	}
-	if !strings.Contains(result.Reason, "timed out") {
-		t.Errorf("expected timeout reason, got: %s", result.Reason)
+	if !strings.Contains(result.Reason, "no test output for") {
+		t.Errorf("expected inactivity reason, got: %s", result.Reason)
 	}
 	if !strings.Contains(result.Reason, "run individual test files to isolate") {
 		t.Errorf("expected isolation guidance in reason, got: %s", result.Reason)
@@ -766,8 +772,8 @@ func TestRunTests_GrandchildKilledOnTimeout(t *testing.T) {
 	if result.Passed {
 		t.Error("expected timeout failure, got pass")
 	}
-	if !strings.Contains(result.Reason, "timed out") {
-		t.Errorf("expected timeout reason, got: %s", result.Reason)
+	if !strings.Contains(result.Reason, "no test output for") {
+		t.Errorf("expected inactivity reason, got: %s", result.Reason)
 	}
 }
 
@@ -867,4 +873,75 @@ func setupGitRepo(t *testing.T) string {
 	exec.Command("git", "-C", dir, "add", ".").Run()
 	exec.Command("git", "-C", dir, "commit", "-m", "init").Run()
 	return dir
+}
+
+// A suite that keeps printing is never stopped, however long it runs in
+// total: on a loaded machine ralph's own suite once ran past the old
+// 5-minute wall clock while still progressing, and was failed as a hang.
+// Here the command runs for several times the idle limit, printing well
+// within it, and must pass.
+func TestRunTests_ProgressingSuiteOutlivesIdleTimeout(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "Makefile"), []byte(
+		"ralph-verify:\n\t@for i in 1 2 3 4 5 6 7 8 9 10; do echo \"--- PASS: Test$$i\"; sleep 0.1; done\n",
+	), 0o644)
+
+	start := time.Now()
+	result := RunTests(context.Background(), 400*time.Millisecond, "", dir)
+
+	if !result.Passed {
+		t.Fatalf("expected a progressing suite to pass, got: %s", result.Reason)
+	}
+	if elapsed := time.Since(start); elapsed < 800*time.Millisecond {
+		t.Fatalf("suite finished in %s — it must have run longer than the idle limit for this test to prove anything", elapsed)
+	}
+}
+
+// Progress is measured in output bytes, not lines: a dot reporter (tabi uses
+// node --test-reporter=dot) prints a long run of dots with no newline, which
+// is still a suite making progress.
+func TestRunTests_OutputWithoutNewlinesCountsAsProgress(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "Makefile"), []byte(
+		"ralph-verify:\n\t@for i in 1 2 3 4 5 6 7 8 9 10; do printf .; sleep 0.1; done; echo\n",
+	), 0o644)
+
+	result := RunTests(context.Background(), 400*time.Millisecond, "", dir)
+
+	if !result.Passed {
+		t.Fatalf("expected a dot-printing suite to pass, got: %s", result.Reason)
+	}
+}
+
+// Failure output handed to an agent drops go test -v's per-test noise: each
+// run of passing tests becomes one dots line with a count, and the failing
+// test's block survives verbatim, so the last lines an agent reads are the
+// failure rather than other packages' passes.
+func TestCollapsePassingTests(t *testing.T) {
+	var b strings.Builder
+	for i := 0; i < 50; i++ {
+		fmt.Fprintf(&b, "=== RUN   TestOk%d\n--- PASS: TestOk%d (0.00s)\n", i, i)
+	}
+	b.WriteString("=== RUN   TestBroken\n")
+	b.WriteString("    broken_test.go:12: want 2, got 3\n")
+	b.WriteString("--- FAIL: TestBroken (0.01s)\n")
+	b.WriteString("FAIL\n")
+	b.WriteString("FAIL\tgithub.com/x/pkg\t0.2s\n")
+
+	got := CollapsePassingTests(b.String())
+
+	if strings.Contains(got, "=== RUN") {
+		t.Errorf("RUN lines must be dropped, got:\n%s", got)
+	}
+	if strings.Count(got, "--- PASS") != 0 {
+		t.Errorf("passing tests must be collapsed, got:\n%s", got)
+	}
+	if !strings.Contains(got, "(50 passed)") {
+		t.Errorf("expected one collapsed line counting 50 passes, got:\n%s", got)
+	}
+	for _, want := range []string{"broken_test.go:12: want 2, got 3", "--- FAIL: TestBroken (0.01s)", "FAIL\tgithub.com/x/pkg\t0.2s"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("failure line %q must be kept verbatim, got:\n%s", want, got)
+		}
+	}
 }

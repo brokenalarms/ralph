@@ -174,7 +174,7 @@ func runMain(cfg config.Config, dirs workctx.WorkContext, scriptPath string, arg
 		CodeRabbitTimeout:           cfg.CodeRabbitReviewTimeout,
 		AdminMergeOnCIInfraFailure:  cfg.AdminMergeOnCIInfraFailure,
 		ConfigVerify:                cfg.Verify,
-		TestTimeout:                 cfg.TestTimeout,
+		TestIdleTimeout:                 cfg.TestIdleTimeout,
 	})
 
 	// Leftover-PR check — must run before any branch setup (gm.Init below)
@@ -262,7 +262,7 @@ func runMain(cfg config.Config, dirs workctx.WorkContext, scriptPath string, arg
 		PromptsDir:            dirs.PromptsDir,
 		RalphDir:              ralphDir,
 		Timeouts:              agentTimeouts,
-		TestTimeout:           cfg.TestTimeout,
+		TestIdleTimeout:           cfg.TestIdleTimeout,
 		CompileCheckTimeout:   cfg.CompileCheckTimeout,
 	}, log, nil, nil)
 
@@ -307,7 +307,7 @@ func runMain(cfg config.Config, dirs workctx.WorkContext, scriptPath string, arg
 		MaxFailedStarts:          cfg.MaxFailedStarts,
 		MaxCompactionParks:       cfg.MaxCompactionParks,
 		CascadeSkipLimit:         cfg.CascadeSkipLimit,
-		TestTimeout:              cfg.TestTimeout,
+		TestIdleTimeout:              cfg.TestIdleTimeout,
 		CompileCheckTimeout:      cfg.CompileCheckTimeout,
 		ConnectivityCheckTimeout: cfg.ConnectivityCheckTimeout,
 		InternetRestoreInterval:  cfg.InternetRestoreInterval,

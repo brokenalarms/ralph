@@ -112,7 +112,7 @@ type Config struct {
 	CascadeSkipLimit   int
 
 	// Test/compile timeouts.
-	TestTimeout         time.Duration
+	TestIdleTimeout         time.Duration
 	CompileCheckTimeout time.Duration
 
 	// Network timeouts for connectivity checks.

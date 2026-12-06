@@ -181,7 +181,7 @@ type Config struct {
 	CascadeSkipLimit   int
 
 	// Test/compile timeouts.
-	TestTimeout         time.Duration
+	TestIdleTimeout         time.Duration
 	CompileCheckTimeout time.Duration
 
 	// Network timeouts.
@@ -322,8 +322,8 @@ func New(cfg Config, mods Modules) *Loop {
 	if cfg.InternetRestoreInterval == 0 {
 		cfg.InternetRestoreInterval = 30 * time.Second
 	}
-	if cfg.TestTimeout == 0 {
-		cfg.TestTimeout = 5 * time.Minute
+	if cfg.TestIdleTimeout == 0 {
+		cfg.TestIdleTimeout = verify.DefaultTestIdleTimeout
 	}
 	if cfg.CompileCheckTimeout == 0 {
 		cfg.CompileCheckTimeout = 60 * time.Second

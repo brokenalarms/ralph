@@ -984,12 +984,12 @@ func TestVerifyGate_RunsInWorktreeNotProjectDir(t *testing.T) {
 		},
 		MaxIterations: 1,
 		CallsPerHour:  80,
-		TestTimeout:   5 * time.Second,
+		TestIdleTimeout:   5 * time.Second,
 	}
 	logger := logging.New(nil)
 	vrf := verifier.New(verifier.Config{
 		ProjectDir:  projectDir,
-		TestTimeout: 5 * time.Second,
+		TestIdleTimeout: 5 * time.Second,
 	}, logger, nil, &stubQuerier{fn: func(_ context.Context, _, _, _ string) (string, error) {
 		return approveVerdict("looks good"), nil
 	}})
@@ -1318,14 +1318,14 @@ func TestRunVerifyPipeline_HappyPath_ExactlyOneTestExecution(t *testing.T) {
 		Dirs:          workctx.WorkContext{ProjectDir: gitDir, WorkDir: gitDir, RalphDir: ralphDir, PromptsDir: promptsDir},
 		MaxIterations: 5,
 		CallsPerHour:  80,
-		TestTimeout:   5 * time.Second,
+		TestIdleTimeout:   5 * time.Second,
 	}
 	logger := logging.New(nil)
 	vrf := verifier.New(verifier.Config{
 		ProjectDir:  gitDir,
 		PromptsDir:  promptsDir,
 		RalphDir:    ralphDir,
-		TestTimeout: 5 * time.Second,
+		TestIdleTimeout: 5 * time.Second,
 	}, logger, nil, &stubQuerier{fn: func(_ context.Context, _, _, _ string) (string, error) {
 		return approveVerdict("looks good"), nil
 	}})
@@ -1379,14 +1379,14 @@ func TestRunVerifyPipeline_NoCodeNeeded_TreeUnchanged_ZeroTestExecutions(t *test
 		Dirs:          workctx.WorkContext{ProjectDir: gitDir, WorkDir: gitDir, RalphDir: ralphDir, PromptsDir: promptsDir},
 		MaxIterations: 5,
 		CallsPerHour:  80,
-		TestTimeout:   5 * time.Second,
+		TestIdleTimeout:   5 * time.Second,
 	}
 	logger := logging.New(nil)
 	vrf := verifier.New(verifier.Config{
 		ProjectDir:  gitDir,
 		PromptsDir:  promptsDir,
 		RalphDir:    ralphDir,
-		TestTimeout: 5 * time.Second,
+		TestIdleTimeout: 5 * time.Second,
 	}, logger, nil, &stubQuerier{fn: func(_ context.Context, _, _, _ string) (string, error) {
 		return approveVerdict("confirmed no code needed"), nil
 	}})

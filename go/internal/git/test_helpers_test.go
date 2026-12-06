@@ -178,7 +178,7 @@ func newRepoForTest(cfg Config, gh gitHub, opts ...repoTestOpt) *repo {
 		codeRabbitTimeout:           cfg.CodeRabbitTimeout,
 		adminMergeOnCIInfraFailure:  cfg.AdminMergeOnCIInfraFailure,
 		configVerify:                cfg.ConfigVerify,
-		testTimeout:                 cfg.TestTimeout,
+		testIdleTimeout:                 cfg.TestIdleTimeout,
 		github:                      gh,
 		runner:                      tc.runner,
 		state:                       tc.state,

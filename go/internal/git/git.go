@@ -49,7 +49,7 @@ type Config struct {
 	CodeRabbitTimeout           time.Duration
 	AdminMergeOnCIInfraFailure  bool
 	ConfigVerify                string
-	TestTimeout                 time.Duration
+	TestIdleTimeout                 time.Duration
 }
 
 // repo implements Ops. Constructed by New(); tests in the git package
@@ -95,7 +95,7 @@ type repo struct {
 	codeRabbitTimeout           time.Duration
 	adminMergeOnCIInfraFailure  bool
 	configVerify                string
-	testTimeout                 time.Duration
+	testIdleTimeout                 time.Duration
 }
 
 // New creates a git module from data-only Config. Constructs all internal
@@ -122,7 +122,7 @@ func New(cfg Config) Ops {
 		codeRabbitTimeout:           cfg.CodeRabbitTimeout,
 		adminMergeOnCIInfraFailure:  cfg.AdminMergeOnCIInfraFailure,
 		configVerify:                cfg.ConfigVerify,
-		testTimeout:                 cfg.TestTimeout,
+		testIdleTimeout:                 cfg.TestIdleTimeout,
 		github: &ghCLI{
 			logger:                      cfg.Logger,
 			CopilotGatedTimeout:         cfg.CopilotGatedTimeout,
