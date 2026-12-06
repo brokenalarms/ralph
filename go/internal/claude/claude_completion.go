@@ -36,7 +36,7 @@ type Completion struct {
 	SessionID string
 }
 
-// runEnd is the decoded final result event of an agent run: the Completion
+// runEnd is the decoded result of an agent run: the Completion
 // when the agent finished its turn, or the typed reason it did not.
 type runEnd struct {
 	Completion
@@ -60,25 +60,56 @@ type structuredReply struct {
 	Summary string  `json:"summary"`
 }
 
-// parseCompletion finds the last result event in a run's raw stream-json
-// output and returns the agent's structured completion. ok is false when the
-// run produced no result event, the result reports an error, or the
-// structured output is missing or names an unknown outcome — all of which
-// mean the agent did not complete. A run stopped by its spend cap is not ok
-// and is flagged BudgetExhausted; an error result that ran zero turns is not
-// ok and is flagged NoTurnsRun.
+// decodeResultEvent decodes one raw-log line as a stream-json result event.
+// ok is false for any other line.
+func decodeResultEvent(line []byte) (resultEvent, bool) {
+	var ev resultEvent
+	if len(line) == 0 || line[0] != '{' {
+		return ev, false
+	}
+	if json.Unmarshal(line, &ev) != nil || ev.Type != "result" {
+		return ev, false
+	}
+	return ev, true
+}
+
+// completion returns the agent's structured completion carried by the event.
+// ok is false when the result reports an error, or the structured output is
+// missing or names an unknown outcome — the agent did not complete.
+func (ev resultEvent) completion() (Completion, bool) {
+	if ev.IsError || ev.Subtype != "success" || ev.StructuredOutput == nil {
+		return Completion{}, false
+	}
+	switch ev.StructuredOutput.Outcome {
+	case OutcomeChanged, OutcomeNoCodeNeeded:
+	default:
+		return Completion{}, false
+	}
+	return Completion{
+		Outcome:   ev.StructuredOutput.Outcome,
+		Summary:   strings.TrimSpace(ev.StructuredOutput.Summary),
+		SessionID: ev.SessionID,
+	}, true
+}
+
+// parseCompletion returns the first structured completion in a run's raw
+// stream-json output. ralph stops the agent as soon as it delivers one, and
+// a stopped session can append a later result event without structured
+// output, so the first completion is the agent's answer. Without any
+// completion ok is false and the last result event classifies the run: a run
+// stopped by its spend cap is flagged BudgetExhausted; an error result that
+// ran zero turns is flagged NoTurnsRun.
 func parseCompletion(runLog string) (runEnd, bool) {
 	var last *resultEvent
 	scanner := bufio.NewScanner(strings.NewReader(runLog))
 	scanner.Buffer(make([]byte, 0, 64*1024), 64*1024*1024)
 	for scanner.Scan() {
-		line := scanner.Bytes()
-		if len(line) == 0 || line[0] != '{' {
+		ev, ok := decodeResultEvent(scanner.Bytes())
+		if !ok {
 			continue
 		}
-		var ev resultEvent
-		if json.Unmarshal(line, &ev) != nil || ev.Type != "result" {
-			continue
+		if c, ok := ev.completion(); ok {
+			return runEnd{Completion: c}, true
 		}
 		last = &ev
 	}
@@ -88,19 +119,7 @@ func parseCompletion(runLog string) (runEnd, bool) {
 	if last != nil && last.IsError && last.NumTurns != nil && *last.NumTurns == 0 {
 		return runEnd{NoTurnsRun: true}, false
 	}
-	if last == nil || last.IsError || last.Subtype != "success" || last.StructuredOutput == nil {
-		return runEnd{}, false
-	}
-	switch last.StructuredOutput.Outcome {
-	case OutcomeChanged, OutcomeNoCodeNeeded:
-	default:
-		return runEnd{}, false
-	}
-	return runEnd{Completion: Completion{
-		Outcome:   last.StructuredOutput.Outcome,
-		Summary:   strings.TrimSpace(last.StructuredOutput.Summary),
-		SessionID: last.SessionID,
-	}}, true
+	return runEnd{}, false
 }
 
 // firstSessionID returns the session ID of the first stream event in a run's
