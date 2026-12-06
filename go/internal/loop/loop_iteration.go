@@ -138,6 +138,7 @@ func (l *Loop) completeTask(ctx context.Context, p completeTaskParams) completeT
 	// still gate the close.
 	if p.result.NoCodeNeeded {
 		l.logger.Emit(logging.Opts{Domain: logging.Beads}, "No code changes needed — verifying before close")
+		agentModel, _ := l.resolveAgentModel(p.taskID)
 		verified, skipReason := l.runVerifyPipeline(verifyPipelineInput{
 			ctx:             ctx,
 			headBefore:      p.headBefore,
@@ -148,6 +149,8 @@ func (l *Loop) completeTask(ctx context.Context, p completeTaskParams) completeT
 			skipCommitCheck: true,
 			noCodeNeeded:    true,
 			agentSummary:    p.result.Summary,
+			sessionID:       p.result.SessionID,
+			agentModel:      agentModel,
 		})
 		if !verified {
 			if skipReason != "" {

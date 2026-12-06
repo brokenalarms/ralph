@@ -609,7 +609,7 @@ func (l *Loop) runAgent(ctx context.Context, task taskContext, runIteration int)
 		Effort:       agentEffort,
 		PollInterval: 2 * time.Second,
 		Timeouts:     l.cfg.Timeouts,
-		OnComplete: func(summary string) bool {
+		OnComplete: func(c claude.Completion) bool {
 			// Stop the main runner's streaming before spawning fix-agent
 			// subprocesses inside runVerifyPipeline.
 			l.runner.StopStreaming()
@@ -624,6 +624,8 @@ func (l *Loop) runAgent(ctx context.Context, task taskContext, runIteration int)
 				rawLogPath:     prep.rawLogPath,
 				taskID:         task.id,
 				nextTask:       task.title,
+				sessionID:      c.SessionID,
+				agentModel:     agentModel,
 			})
 			if skipReason != "" {
 				l.skipTask(task.id, tasks.SkipVerificationRejected, skipReason)

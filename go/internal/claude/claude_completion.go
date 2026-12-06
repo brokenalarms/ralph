@@ -28,12 +28,22 @@ const CompletionSchema = `{"type":"object","properties":{"outcome":{"type":"stri
 // stops because it spent its --max-budget-usd cap.
 const subtypeBudgetExhausted = "error_max_budget_usd"
 
-// completion is the decoded final result event of an agent run.
-type completion struct {
-	Outcome         Outcome
-	Summary         string
-	SessionID       string
+// Completion is the structured result an agent returned when it ended its
+// turn, with the session that produced it.
+type Completion struct {
+	Outcome   Outcome
+	Summary   string
+	SessionID string
+}
+
+// runEnd is the decoded final result event of an agent run: the Completion
+// when the agent finished its turn, or the typed reason it did not.
+type runEnd struct {
+	Completion
 	BudgetExhausted bool
+	// NoTurnsRun marks an error result reported before the model ran a single
+	// turn — the CLI's response to --resume with a session it cannot find.
+	NoTurnsRun bool
 }
 
 type resultEvent struct {
@@ -41,6 +51,7 @@ type resultEvent struct {
 	Subtype          string           `json:"subtype"`
 	IsError          bool             `json:"is_error"`
 	SessionID        string           `json:"session_id"`
+	NumTurns         *int             `json:"num_turns"`
 	StructuredOutput *structuredReply `json:"structured_output"`
 }
 
@@ -54,8 +65,9 @@ type structuredReply struct {
 // run produced no result event, the result reports an error, or the
 // structured output is missing or names an unknown outcome — all of which
 // mean the agent did not complete. A run stopped by its spend cap is not ok
-// and is flagged BudgetExhausted.
-func parseCompletion(runLog string) (completion, bool) {
+// and is flagged BudgetExhausted; an error result that ran zero turns is not
+// ok and is flagged NoTurnsRun.
+func parseCompletion(runLog string) (runEnd, bool) {
 	var last *resultEvent
 	scanner := bufio.NewScanner(strings.NewReader(runLog))
 	scanner.Buffer(make([]byte, 0, 64*1024), 64*1024*1024)
@@ -71,21 +83,24 @@ func parseCompletion(runLog string) (completion, bool) {
 		last = &ev
 	}
 	if last != nil && last.Subtype == subtypeBudgetExhausted {
-		return completion{BudgetExhausted: true, SessionID: last.SessionID}, false
+		return runEnd{BudgetExhausted: true, Completion: Completion{SessionID: last.SessionID}}, false
+	}
+	if last != nil && last.IsError && last.NumTurns != nil && *last.NumTurns == 0 {
+		return runEnd{NoTurnsRun: true}, false
 	}
 	if last == nil || last.IsError || last.Subtype != "success" || last.StructuredOutput == nil {
-		return completion{}, false
+		return runEnd{}, false
 	}
 	switch last.StructuredOutput.Outcome {
 	case OutcomeChanged, OutcomeNoCodeNeeded:
 	default:
-		return completion{}, false
+		return runEnd{}, false
 	}
-	return completion{
+	return runEnd{Completion: Completion{
 		Outcome:   last.StructuredOutput.Outcome,
 		Summary:   strings.TrimSpace(last.StructuredOutput.Summary),
 		SessionID: last.SessionID,
-	}, true
+	}}, true
 }
 
 // Killed reports whether ralph terminated the run before the agent could
@@ -102,23 +117,29 @@ func (r *Runner) readCompletion(cfg RunConfig, runLogStart int64, result Result)
 		r.Logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Warn, Model: cfg.Model}, "Reading raw log for completion failed: %v", err)
 		return result
 	}
-	c, ok := parseCompletion(runLog)
-	if c.BudgetExhausted {
+	end, ok := parseCompletion(runLog)
+	if end.BudgetExhausted {
 		r.Logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Warn, Model: cfg.Model}, "Claude stopped: spend cap (--max-budget-usd) exhausted")
 		result.BudgetExhausted = true
-		result.SessionID = c.SessionID
+		result.SessionID = end.SessionID
+		return result
+	}
+	if end.NoTurnsRun && cfg.ResumeSessionID != "" {
+		r.Logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Warn, Model: cfg.Model}, "Claude could not resume session %s", cfg.ResumeSessionID)
+		result.ResumeFailed = true
 		return result
 	}
 	if !ok {
 		r.Logger.Emit(logging.Opts{Domain: logging.LLM, Model: cfg.Model}, "Claude exited (no structured completion)")
 		return result
 	}
+	c := end.Completion
+	if c.Summary == "" {
+		c.Summary = "task done"
+	}
 	result.SessionID = c.SessionID
 	result.Summary = c.Summary
-	if result.Summary == "" {
-		result.Summary = "task done"
-	}
-	r.logCompletion(cfg, c.Outcome, result.Summary)
+	r.logCompletion(cfg, c.Outcome, c.Summary)
 
 	if c.Outcome == OutcomeNoCodeNeeded {
 		result.Completed = true
@@ -131,7 +152,7 @@ func (r *Runner) readCompletion(cfg RunConfig, runLogStart int64, result Result)
 	}
 
 	result.OnCompleteUsed = true
-	switch r.runOnCompleteWithFeedbackWatch(cfg, result.Summary) {
+	switch r.runOnCompleteWithFeedbackWatch(cfg, c) {
 	case completionAccepted:
 		result.Completed = true
 	case completionRejected:
@@ -163,7 +184,7 @@ const (
 // runOnCompleteWithFeedbackWatch runs OnComplete while polling for the user
 // feedback file. Feedback arriving during verification (tests, LLM review,
 // fix agents) takes priority: the run is reported as a feedback restart.
-func (r *Runner) runOnCompleteWithFeedbackWatch(cfg RunConfig, summary string) onCompleteOutcome {
+func (r *Runner) runOnCompleteWithFeedbackWatch(cfg RunConfig, c Completion) onCompleteOutcome {
 	verdict := func(accepted bool) onCompleteOutcome {
 		if accepted {
 			return completionAccepted
@@ -171,12 +192,12 @@ func (r *Runner) runOnCompleteWithFeedbackWatch(cfg RunConfig, summary string) o
 		return completionRejected
 	}
 	if cfg.FeedbackFile == "" {
-		return verdict(cfg.OnComplete(summary))
+		return verdict(cfg.OnComplete(c))
 	}
 
 	done := make(chan bool, 1)
 	go func() {
-		done <- cfg.OnComplete(summary)
+		done <- cfg.OnComplete(c)
 	}()
 
 	ticker := time.NewTicker(cfg.PollInterval)

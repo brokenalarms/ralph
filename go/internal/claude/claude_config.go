@@ -51,7 +51,7 @@ type RunConfig struct {
 	// Completed=false with VerificationFailed=true. If nil, every completion
 	// is accepted. OutcomeNoCodeNeeded completions bypass it; the caller
 	// verifies those itself.
-	OnComplete func(summary string) bool
+	OnComplete func(c Completion) bool
 
 	// FeedbackFile is the path where the orchestrator writes feedback for
 	// the agent to read. Used to send test failure output back to the agent.
@@ -104,6 +104,7 @@ type Result struct {
 	FeedbackKill       bool      // true if killed because user feedback arrived
 	RateLimited        bool      // true if Claude reported hitting its usage limit
 	BudgetExhausted    bool      // true if the run stopped because it spent its --max-budget-usd cap
+	ResumeFailed       bool      // true if the run was a --resume (ResumeSessionID set) that the CLI rejected before running a turn
 	ResetAt            time.Time // when the rate limit resets (valid when RateLimited is true)
 	OnCompleteUsed     bool      // true if OnComplete ran for this completion
 	VerificationFailed bool      // true if the agent completed but OnComplete rejected it

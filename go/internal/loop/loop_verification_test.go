@@ -713,7 +713,7 @@ func (s *signalCallingRunner) Run(cfg claude.RunConfig) (claude.Result, error) {
 		s.onRun()
 	}
 	if cfg.OnComplete != nil {
-		cfg.OnComplete("")
+		cfg.OnComplete(claude.Completion{Outcome: claude.OutcomeChanged, Summary: s.result.Summary, SessionID: s.result.SessionID})
 		return claude.Result{
 			Completed:      true,
 			OnCompleteUsed: true,

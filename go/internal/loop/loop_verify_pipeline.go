@@ -27,6 +27,8 @@ type verifyPipelineInput struct {
 	skipCommitCheck bool   // true for no_code_needed: no commits expected
 	noCodeNeeded    bool   // agent claims no code changes required
 	agentSummary    string // agent's explanation (for no-code-needed verification)
+	sessionID       string // iteration agent's Claude session; the first fix attempt resumes it
+	agentModel      string // model the iteration agent ran on, reused when resuming its session
 }
 
 // runVerifyPipeline runs the full post-signal verification sequence: commit
@@ -188,6 +190,8 @@ func (l *Loop) testFixPlan(p verifyPipelineInput, taskAccept string, maxAttempts
 		workDir:          p.workDir,
 		rawLogPath:       p.rawLogPath,
 		signalTimeHead:   p.signalTimeHead,
+		resumeSessionID:  p.sessionID,
+		resumeModel:      p.agentModel,
 		logDomain:        logging.Test,
 	}
 }
@@ -210,6 +214,8 @@ func (l *Loop) compileFixPlan(p verifyPipelineInput, taskAccept string, maxAttem
 		workDir:          p.workDir,
 		rawLogPath:       p.rawLogPath,
 		signalTimeHead:   p.signalTimeHead,
+		resumeSessionID:  p.sessionID,
+		resumeModel:      p.agentModel,
 		logDomain:        logging.Build,
 	}
 }
@@ -302,6 +308,8 @@ func (l *Loop) llmVerifyFixPlan(p verifyPipelineInput, taskDesc, taskAccept stri
 		workDir:          p.workDir,
 		rawLogPath:       p.rawLogPath,
 		signalTimeHead:   p.signalTimeHead,
+		resumeSessionID:  p.sessionID,
+		resumeModel:      p.agentModel,
 		logDomain:        logging.LLM,
 	}
 }

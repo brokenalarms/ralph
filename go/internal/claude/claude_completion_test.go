@@ -90,10 +90,11 @@ func TestRun_OnCompleteRejectionIsNotCompleted(t *testing.T) {
 		Prompt:       "test",
 		RawLog:       rawLog,
 		PollInterval: 50 * time.Millisecond,
-		OnComplete: func(summary string) bool {
+		OnComplete: func(c Completion) bool {
 			called = true
-			if summary != "did the thing" {
-				t.Errorf("OnComplete summary = %q", summary)
+			want := Completion{Outcome: OutcomeChanged, Summary: "did the thing", SessionID: "sess-test"}
+			if c != want {
+				t.Errorf("OnComplete completion = %+v, want %+v", c, want)
 			}
 			return false
 		},
@@ -224,5 +225,51 @@ func TestRun_BudgetExhaustedResultIsTypedOutcome(t *testing.T) {
 	}
 	if result.Completed {
 		t.Error("a budget-exhausted run must not report Completed")
+	}
+}
+
+// Resuming a session the CLI no longer knows ends with an error result that
+// ran zero turns. The fix loop relies on that being a typed ResumeFailed
+// result so it can fall back to a cold fix agent instead of treating the
+// resume as a fix attempt that did not complete. The same error from a run
+// that was not a resume, or a resumed run that failed after doing work, is
+// an ordinary non-completion.
+func TestRun_ResumeFailedIsTypedOutcome(t *testing.T) {
+	const unknownSession = `{"type":"result","subtype":"error_during_execution","is_error":true,"num_turns":0,"session_id":"11111111-2222-4333-8444-555555555555"}`
+	const failedMidRun = `{"type":"result","subtype":"error_during_execution","is_error":true,"num_turns":3,"session_id":"sess-test"}`
+
+	tests := []struct {
+		name            string
+		resumeSessionID string
+		event           string
+		wantFailed      bool
+	}{
+		{name: "resume of unknown session", resumeSessionID: "11111111-2222-4333-8444-555555555555", event: unknownSession, wantFailed: true},
+		{name: "same error without a resume", event: unknownSession},
+		{name: "resumed run that failed after running turns", resumeSessionID: "sess-test", event: failedMidRun},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			runner := Runner{Logger: &testLogger{}}
+			cfg := RunConfig{
+				WorkDir:         dir,
+				RalphDir:        dir,
+				Prompt:          "test",
+				RawLog:          filepath.Join(dir, "raw.log"),
+				PollInterval:    50 * time.Millisecond,
+				ResumeSessionID: tc.resumeSessionID,
+			}
+
+			result := runWithCommand(t, &runner, cfg, "sh", "-c", `printf '%s\n%s\n' "$0" "$1"; exit 1`,
+				"No conversation found with session ID: 11111111-2222-4333-8444-555555555555", tc.event)
+
+			if result.ResumeFailed != tc.wantFailed {
+				t.Errorf("ResumeFailed = %v, want %v (%+v)", result.ResumeFailed, tc.wantFailed, result)
+			}
+			if result.Completed {
+				t.Error("an error result must not report Completed")
+			}
+		})
 	}
 }

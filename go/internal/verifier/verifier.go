@@ -488,7 +488,56 @@ func (v *Verifier) SpawnFixAgent(in FixAgentInput) FixAgentResult {
 	if desc == "" {
 		desc = strings.TrimSuffix(in.Template, ".md")
 	}
-	return v.runFixAgent(in.Ctx, desc, prompt, in.WorkDir, in.RawLogPath, in.Attempt)
+	return v.runFixAgent(fixAgentRun{
+		ctx:         in.Ctx,
+		announce:    "Spawning fix agent",
+		role:        "Fix agent",
+		description: desc,
+		prompt:      prompt,
+		workDir:     in.WorkDir,
+		rawLogPath:  in.RawLogPath,
+		model:       v.FixModel(in.Attempt),
+	})
+}
+
+// resumePromptTemplate is the message sent to a resumed iteration session
+// when verification rejects its work.
+const resumePromptTemplate = "verify-resume.md"
+
+// ResumeInput is the data-only input for ResumeIterationAgent. SessionID and
+// Model identify the iteration agent's session and the model it ran on;
+// FailureKind names what verification rejected and FailureOutput is the
+// failure detail shown to the agent.
+type ResumeInput struct {
+	Ctx           context.Context
+	SessionID     string
+	Model         string
+	FailureKind   string
+	FailureOutput string
+	WorkDir       string
+	RawLogPath    string
+}
+
+// ResumeIterationAgent continues the iteration agent's own session with the
+// verification failure, so the agent that wrote the code repairs it with its
+// full context. A result with ResumeFailed means the session could not be
+// resumed and no fix was attempted.
+func (v *Verifier) ResumeIterationAgent(in ResumeInput) FixAgentResult {
+	prompt := v.loadVerifyPrompt(resumePromptTemplate, map[string]string{
+		"{{FAILURE_KIND}}": in.FailureKind,
+		"{{TEST_OUTPUT}}":  in.FailureOutput,
+	})
+	return v.runFixAgent(fixAgentRun{
+		ctx:             in.Ctx,
+		announce:        "Resuming iteration session to fix",
+		role:            "Resumed iteration agent",
+		description:     in.FailureKind,
+		prompt:          prompt,
+		workDir:         in.WorkDir,
+		rawLogPath:      in.RawLogPath,
+		model:           in.Model,
+		resumeSessionID: in.SessionID,
+	})
 }
 
 // BaselineInput holds inputs for RunBaselineTests.
@@ -618,31 +667,48 @@ func (v *Verifier) runBaselineCompileCheck(in BaselineInput, out BaselineResult)
 	return out
 }
 
-// runFixAgent is verifier's single entry point for spawning a fix-agent
+// fixAgentRun describes one agent process that repairs rejected work: a cold
+// fix agent, or (resumeSessionID set) the iteration agent's resumed session.
+// announce is the log line emitted before the run; role labels the agent in
+// the outcome log lines.
+type fixAgentRun struct {
+	ctx             context.Context
+	announce        string
+	role            string
+	description     string
+	prompt          string
+	workDir         string
+	rawLogPath      string
+	model           string
+	resumeSessionID string
+}
+
+// runFixAgent is verifier's single entry point for running a repair agent
 // subprocess. It constructs a runner via the configured factory (production:
-// agent.New; tests: stub), runs the given prompt, and logs the
-// outcome. Verifier does NOT touch the main loop's runner — Loop stops its
-// own runner before calling any Spawn*FixAgent method.
-func (v *Verifier) runFixAgent(ctx context.Context, description, prompt, workDir, rawLogPath string, attempt int) claude.Result {
-	model := v.FixModel(attempt)
-	v.logger.Emit(logging.Opts{Domain: logging.LLM, Model: model}, "Spawning fix agent: %s", description)
+// agent.New; tests: stub), runs the given prompt, and logs the outcome.
+// Verifier does NOT touch the main loop's runner — Loop stops its own runner
+// before calling SpawnFixAgent or ResumeIterationAgent.
+func (v *Verifier) runFixAgent(run fixAgentRun) claude.Result {
+	opts := logging.Opts{Domain: logging.LLM, Model: run.model}
+	v.logger.Emit(opts, "%s: %s", run.announce, run.description)
 
 	runner := v.newRunner.New()
 	result, _ := runner.Run(claude.RunConfig{
-		Ctx:          ctx,
-		WorkDir:      workDir,
-		RalphDir:     v.cfg.RalphDir,
-		Prompt:       prompt,
-		RawLog:       rawLogPath,
-		PollInterval: 2 * time.Second,
-		Timeouts:     v.cfg.Timeouts,
-		Model:        model,
+		Ctx:             run.ctx,
+		WorkDir:         run.workDir,
+		RalphDir:        v.cfg.RalphDir,
+		Prompt:          run.prompt,
+		RawLog:          run.rawLogPath,
+		PollInterval:    2 * time.Second,
+		Timeouts:        v.cfg.Timeouts,
+		Model:           run.model,
+		ResumeSessionID: run.resumeSessionID,
 	})
 
 	if !result.Completed {
-		v.logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Warn, Model: model}, "Fix agent exited without completing (%s)", description)
+		v.logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Warn, Model: run.model}, "%s exited without completing (%s)", run.role, run.description)
 	} else if result.Summary != "" {
-		v.logger.Emit(logging.Opts{Domain: logging.LLM, Model: model}, "Fix agent (%s): %s", description, result.Summary)
+		v.logger.Emit(opts, "%s (%s): %s", run.role, run.description, result.Summary)
 	}
 
 	return result
