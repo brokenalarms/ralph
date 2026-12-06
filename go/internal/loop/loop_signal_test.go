@@ -138,7 +138,7 @@ func TestLoop_onSignal_LLMReject_FixAgentNoSignal_ReturnsFalse(t *testing.T) {
 		Logger:      logger,
 		Verifier: newTestVerifier(t, cfg, logger, verifierTestStubs{
 			querier: &stubQuerier{fn: func(ctx context.Context, workDir, prompt, model string) (string, error) {
-				return "NO: missing error handling in parseConfig", nil
+				return rejectVerdict("missing error handling in parseConfig"), nil
 			}},
 			newRunner: func() verifier.Runner {
 				fixAgentCalled = true
@@ -209,9 +209,9 @@ func TestLoop_onSignal_LLMReject_SpawnsFixAgent(t *testing.T) {
 			querier: &stubQuerier{fn: func(ctx context.Context, workDir, prompt, model string) (string, error) {
 				llmCalls++
 				if llmCalls == 1 {
-					return "NO: incomplete implementation", nil
+					return rejectVerdict("incomplete implementation"), nil
 				}
-				return "YES: approved", nil
+				return approveVerdict("approved"), nil
 			}},
 			newRunner: func() verifier.Runner {
 				fixAgentCalled = true

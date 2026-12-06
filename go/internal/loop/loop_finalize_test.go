@@ -471,7 +471,7 @@ func TestFinalizePR_CIInfraFailure_ClosesBeadAndSkipsFixAgent(t *testing.T) {
 	failingRunner := &stubRunner{onRun: func() { runnerInvoked = true }}
 	stubs := verifierTestStubs{
 		newRunner:     func() verifier.Runner { return failingRunner },
-		queryResponse: "NO: stub",
+		queryResponse: rejectVerdict("stub"),
 	}
 
 	gm := git.NewStub(git.StubRepoConfig{

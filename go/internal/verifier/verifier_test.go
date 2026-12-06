@@ -3,6 +3,8 @@ package verifier
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -11,29 +13,42 @@ import (
 	"testing"
 	"time"
 
+	"github.com/brokenalarms/ralph/internal/claude"
 	"github.com/brokenalarms/ralph/internal/logging"
+	"github.com/brokenalarms/ralph/internal/verify"
 )
 
 // stubQuerier is a minimal Querier double that records the last prompt it
-// received and plays back pre-configured responses in call order.
+// received and plays back pre-configured structured outputs (or errors) in
+// call order.
 type stubQuerier struct {
 	responses  []string
+	errs       []error
 	calls      int
 	lastPrompt string
+	lastSchema string
 }
 
 func newStubQuerier(responses ...string) *stubQuerier {
 	return &stubQuerier{responses: responses}
 }
 
-func (s *stubQuerier) Query(_ context.Context, _, prompt, _ string, _ []string) (string, error) {
-	s.lastPrompt = prompt
+func newFailingQuerier(err error) *stubQuerier {
+	return &stubQuerier{errs: []error{err}}
+}
+
+func (s *stubQuerier) Query(_ context.Context, cfg claude.QueryConfig) (json.RawMessage, error) {
+	s.lastPrompt = cfg.Prompt
+	s.lastSchema = cfg.Schema
 	idx := s.calls
 	s.calls++
-	if idx < len(s.responses) {
-		return s.responses[idx], nil
+	if idx < len(s.errs) && s.errs[idx] != nil {
+		return nil, s.errs[idx]
 	}
-	return "YES: default", nil
+	if idx < len(s.responses) {
+		return json.RawMessage(s.responses[idx]), nil
+	}
+	return json.RawMessage(`{"verdict":"approve","reason":"default"}`), nil
 }
 
 func (s *stubQuerier) LastPrompt() string { return s.lastPrompt }
@@ -104,12 +119,12 @@ func TestVerifier_RunBaselineTests_CompileFailing_UsesTemplate(t *testing.T) {
 }
 
 // LLMVerify treats a missing verify-review.md template as an infrastructure
-// fault: it skips verification (Passed=true) rather than falling back to a
-// divergent inline prompt, and never calls the querier.
-func TestVerifier_LLMVerify_MissingReviewTemplate_SkipsVerification(t *testing.T) {
+// fault: the result is Inconclusive and never a pass, so unverified work
+// cannot be approved, and the querier is never called.
+func TestVerifier_LLMVerify_MissingReviewTemplate_IsInconclusive(t *testing.T) {
 	promptsDir := t.TempDir() // no verify-review.md written
 
-	q := newStubQuerier("NO: should never be reached")
+	q := newStubQuerier(`{"verdict":"approve","reason":"should never be reached"}`)
 	v := newTestVerifierWithPrompts(t, promptsDir, q)
 
 	result, _ := v.LLMVerify(LLMVerifyOpts{
@@ -117,14 +132,82 @@ func TestVerifier_LLMVerify_MissingReviewTemplate_SkipsVerification(t *testing.T
 		Diff: "+ some diff",
 	})
 
-	if !result.Passed {
-		t.Errorf("expected verification to be skipped (Passed=true) when template is missing, got Passed=false, reason=%q", result.Reason)
-	}
-	if !strings.Contains(result.Reason, "skipped") {
-		t.Errorf("expected skip reason, got: %q", result.Reason)
-	}
+	assertInconclusive(t, result)
 	if q.Calls() != 0 {
 		t.Errorf("expected querier not to be called when template is missing, got %d calls", q.Calls())
+	}
+}
+
+// A failed verifier query (CLI error, rate limit, error envelope) must not
+// approve the work: the result is Inconclusive so the loop aborts and retries.
+func TestVerifier_LLMVerify_QueryError_IsInconclusive(t *testing.T) {
+	v := newTestVerifierWithPrompts(t, reviewPromptsDir(t), newFailingQuerier(errors.New("rate limited")))
+
+	result, _ := v.LLMVerify(LLMVerifyOpts{Ctx: context.Background(), Diff: "+ some diff"})
+
+	assertInconclusive(t, result)
+}
+
+// Structured output that is not a recognizable verdict is treated as no
+// answer at all — Inconclusive, never a pass or a rejection.
+func TestVerifier_LLMVerify_UndecodableVerdict_IsInconclusive(t *testing.T) {
+	for name, raw := range map[string]string{
+		"wrong shape":     `["approve"]`,
+		"unknown verdict": `{"verdict":"maybe","reason":"unsure"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			v := newTestVerifierWithPrompts(t, reviewPromptsDir(t), newStubQuerier(raw))
+
+			result, _ := v.LLMVerify(LLMVerifyOpts{Ctx: context.Background(), Diff: "+ some diff"})
+
+			assertInconclusive(t, result)
+		})
+	}
+}
+
+// An approve verdict passes; a reject verdict fails with the reviewer's
+// reason in Details, which is what the fix agent receives as feedback. The
+// query carries the verdict schema so the CLI enforces the verdict shape.
+func TestVerifier_LLMVerify_MapsVerdicts(t *testing.T) {
+	approveQ := newStubQuerier(`{"verdict":"approve","reason":"all criteria met"}`)
+	approved, _ := newTestVerifierWithPrompts(t, reviewPromptsDir(t), approveQ).
+		LLMVerify(LLMVerifyOpts{Ctx: context.Background(), Diff: "+ some diff"})
+	if !approved.Passed || approved.Inconclusive {
+		t.Errorf("approve verdict: got Passed=%v Inconclusive=%v", approved.Passed, approved.Inconclusive)
+	}
+	if !strings.Contains(approved.Reason, "all criteria met") {
+		t.Errorf("approve verdict reason not carried: %q", approved.Reason)
+	}
+	if approveQ.lastSchema != verdictSchema {
+		t.Errorf("query schema = %q, want the verdict schema", approveQ.lastSchema)
+	}
+
+	rejected, _ := newTestVerifierWithPrompts(t, reviewPromptsDir(t), newStubQuerier(`{"verdict":"reject","reason":"missing tests"}`)).
+		LLMVerify(LLMVerifyOpts{Ctx: context.Background(), Diff: "+ some diff"})
+	if rejected.Passed || rejected.Inconclusive {
+		t.Errorf("reject verdict: got Passed=%v Inconclusive=%v", rejected.Passed, rejected.Inconclusive)
+	}
+	if rejected.Details != "missing tests" {
+		t.Errorf("reject Details = %q, want reviewer reason", rejected.Details)
+	}
+}
+
+func reviewPromptsDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "verify-review.md"), []byte("REVIEW {{DIFF}}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func assertInconclusive(t *testing.T, result verify.Result) {
+	t.Helper()
+	if result.Passed {
+		t.Errorf("expected Passed=false, got Passed=true (reason=%q)", result.Reason)
+	}
+	if !result.Inconclusive {
+		t.Errorf("expected Inconclusive=true, got false (reason=%q)", result.Reason)
 	}
 }
 
@@ -136,7 +219,7 @@ func TestVerifier_LLMVerify_UsesReviewTemplate(t *testing.T) {
 	os.WriteFile(filepath.Join(promptsDir, "verify-review.md"),
 		[]byte("CUSTOM REVIEW MARKER\nTITLE: {{TASK_TITLE}}\nDIFF: {{DIFF}}"), 0o644)
 
-	q := newStubQuerier("NO: rejected for testing")
+	q := newStubQuerier(`{"verdict":"reject","reason":"rejected for testing"}`)
 	v := newTestVerifierWithPrompts(t, promptsDir, q)
 
 	result, _ := v.LLMVerify(LLMVerifyOpts{

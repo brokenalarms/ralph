@@ -45,7 +45,7 @@ func TestOnSignal_HappyPath(t *testing.T) {
 		Logger:      logger,
 		Verifier: newTestVerifier(t, cfg, logger, verifierTestStubs{
 			querier: &stubQuerier{fn: func(ctx context.Context, workDir, prompt, model string) (string, error) {
-				return "YES: looks good", nil
+				return approveVerdict("looks good"), nil
 			}},
 		}),
 		Connectivity: onlineStubConnectivity(),
@@ -95,7 +95,7 @@ func TestOnSignal_LLMReject_ExhaustsRetries_SkipsTask(t *testing.T) {
 			},
 			querier: &stubQuerier{fn: func(ctx context.Context, workDir, prompt, model string) (string, error) {
 				llmCalls++
-				return "NO: diff doesn't match bead", nil
+				return rejectVerdict("diff doesn't match bead"), nil
 			}},
 		}),
 	})
@@ -154,9 +154,9 @@ func TestOnSignal_LLMVerify_ModelEscalation(t *testing.T) {
 				llmCalls++
 				modelsUsed = append(modelsUsed, model)
 				if llmCalls <= 2 {
-					return "NO: needs work", nil
+					return rejectVerdict("needs work"), nil
 				}
-				return "YES: approved", nil
+				return approveVerdict("approved"), nil
 			}},
 		}),
 	})
@@ -218,9 +218,9 @@ func TestOnSignal_ConfigDrivenModels(t *testing.T) {
 			querier: &stubQuerier{fn: func(ctx context.Context, workDir, prompt, model string) (string, error) {
 				modelsUsed = append(modelsUsed, model)
 				if len(modelsUsed) < 3 {
-					return "NO: needs work", nil
+					return rejectVerdict("needs work"), nil
 				}
-				return "YES: approved", nil
+				return approveVerdict("approved"), nil
 			}},
 		}),
 	})
@@ -281,9 +281,9 @@ func TestOnSignal_LLMReject_FixAgent_PassesOnReVerify(t *testing.T) {
 			querier: &stubQuerier{fn: func(ctx context.Context, workDir, prompt, model string) (string, error) {
 				llmCalls++
 				if llmCalls == 1 {
-					return "NO: missing error handling", nil
+					return rejectVerdict("missing error handling"), nil
 				}
-				return "YES: looks good after fix", nil
+				return approveVerdict("looks good after fix"), nil
 			}},
 		}),
 	})
@@ -360,9 +360,9 @@ func TestOnSignal_LLMReject_FixAgent_TestFailureAfterFix_RetriesInsteadOfBailing
 			querier: &stubQuerier{fn: func(ctx context.Context, workDir, prompt, model string) (string, error) {
 				llmCalls++
 				if llmCalls == 1 {
-					return "NO: missing error handling", nil
+					return rejectVerdict("missing error handling"), nil
 				}
-				return "YES: looks good", nil
+				return approveVerdict("looks good"), nil
 			}},
 		}),
 	})
@@ -424,9 +424,9 @@ func TestOnSignal_LLMReject_FixAgent_ReceivesRejectionReason(t *testing.T) {
 			querier: &stubQuerier{fn: func(ctx context.Context, workDir, prompt, model string) (string, error) {
 				llmCalls++
 				if llmCalls == 1 {
-					return "NO: " + rejectionMsg, nil
+					return rejectVerdict(rejectionMsg), nil
 				}
-				return "YES: approved", nil
+				return approveVerdict("approved"), nil
 			}},
 		}),
 	})
@@ -475,7 +475,7 @@ func TestOnSignal_LLMReject_FixAgentNoSignal_ReturnsFalse(t *testing.T) {
 				return &stubRunner{result: stubResult(false, "")}
 			},
 			querier: &stubQuerier{fn: func(ctx context.Context, workDir, prompt, model string) (string, error) {
-				return "NO: bad code", nil
+				return rejectVerdict("bad code"), nil
 			}},
 		}),
 	})
@@ -580,7 +580,7 @@ func TestOnSignal_PriorIterationCommits_Proceeds(t *testing.T) {
 		Logger:      logger,
 		Verifier: newTestVerifier(t, cfg, logger, verifierTestStubs{
 			querier: &stubQuerier{fn: func(ctx context.Context, workDir, prompt, model string) (string, error) {
-				return "YES: looks good", nil
+				return approveVerdict("looks good"), nil
 			}},
 		}),
 		Connectivity: onlineStubConnectivity(),
@@ -991,7 +991,7 @@ func TestVerifyGate_RunsInWorktreeNotProjectDir(t *testing.T) {
 		ProjectDir:  projectDir,
 		TestTimeout: 5 * time.Second,
 	}, logger, nil, &stubQuerier{fn: func(_ context.Context, _, _, _ string) (string, error) {
-		return "YES: looks good", nil
+		return approveVerdict("looks good"), nil
 	}})
 
 	l := New(cfg, Modules{
@@ -1051,7 +1051,7 @@ func TestRunVerifyPipeline_SignalCommitDropped_InfraAbort(t *testing.T) {
 		Verifier: newTestVerifier(t, cfg, logger, verifierTestStubs{
 			querier: &stubQuerier{fn: func(_ context.Context, _, _, _ string) (string, error) {
 				llmCalled = true
-				return "YES: looks good", nil
+				return approveVerdict("looks good"), nil
 			}},
 		}),
 		Connectivity: onlineStubConnectivity(),
@@ -1135,7 +1135,7 @@ func TestRunVerifyPipeline_WorktreeBranchButProjectDir_InfraAbort(t *testing.T) 
 		Verifier: newTestVerifier(t, cfg, logger, verifierTestStubs{
 			querier: &stubQuerier{fn: func(_ context.Context, _, _, _ string) (string, error) {
 				llmCalled = true
-				return "NO: diff has no task-manager.md changes", nil
+				return rejectVerdict("diff has no task-manager.md changes"), nil
 			}},
 		}),
 		Connectivity: onlineStubConnectivity(),
@@ -1203,7 +1203,7 @@ func TestRunVerifyPipeline_EmptyDiffAheadOfBase_AbortsAsToolingError(t *testing.
 		Verifier: newTestVerifier(t, cfg, logger, verifierTestStubs{
 			querier: &stubQuerier{fn: func(_ context.Context, _, _, _ string) (string, error) {
 				llmCalls++
-				return "YES: looks good", nil
+				return approveVerdict("looks good"), nil
 			}},
 		}),
 		Connectivity: onlineStubConnectivity(),
@@ -1327,7 +1327,7 @@ func TestRunVerifyPipeline_HappyPath_ExactlyOneTestExecution(t *testing.T) {
 		RalphDir:    ralphDir,
 		TestTimeout: 5 * time.Second,
 	}, logger, nil, &stubQuerier{fn: func(_ context.Context, _, _, _ string) (string, error) {
-		return "YES: looks good", nil
+		return approveVerdict("looks good"), nil
 	}})
 
 	l := New(cfg, Modules{
@@ -1388,7 +1388,7 @@ func TestRunVerifyPipeline_NoCodeNeeded_TreeUnchanged_ZeroTestExecutions(t *test
 		RalphDir:    ralphDir,
 		TestTimeout: 5 * time.Second,
 	}, logger, nil, &stubQuerier{fn: func(_ context.Context, _, _, _ string) (string, error) {
-		return "YES: confirmed no code needed", nil
+		return approveVerdict("confirmed no code needed"), nil
 	}})
 
 	l := New(cfg, Modules{

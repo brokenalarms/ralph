@@ -2,6 +2,7 @@ package loop
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -78,8 +79,6 @@ type stubRunner struct {
 	onRun    func()
 	onRunCfg func(cfg claude.RunConfig)
 	result   claude.Result
-	// queryFn is the per-test override for the Query method.
-	queryFn func(ctx context.Context, workDir, prompt, model string) (string, error)
 }
 
 func (s *stubRunner) Run(cfg claude.RunConfig) (claude.Result, error) {
@@ -96,25 +95,31 @@ func (s *stubRunner) StopStreaming() {}
 
 func (s *stubRunner) InjectMessage(_ string) error { return nil }
 
-// Query satisfies claudeRunner for tests that control one-shot LLM responses.
-func (s *stubRunner) Query(ctx context.Context, workDir, prompt, model string, _ []string) (string, error) {
-	if s.queryFn != nil {
-		return s.queryFn(ctx, workDir, prompt, model)
-	}
-	return "NO: stub runner default", nil
-}
-
 // stubQuerier satisfies verifier.Querier for tests that need to control
 // LLM verification responses without going through the full agent runner.
+// fn returns the verifier's structured output as a JSON string (see
+// approveVerdict / rejectVerdict).
 type stubQuerier struct {
 	fn func(ctx context.Context, workDir, prompt, model string) (string, error)
 }
 
-func (s *stubQuerier) Query(ctx context.Context, workDir, prompt, model string, _ []string) (string, error) {
+func (s *stubQuerier) Query(ctx context.Context, cfg claude.QueryConfig) (json.RawMessage, error) {
 	if s.fn == nil {
-		return "YES: stub querier default", nil
+		return json.RawMessage(approveVerdict("stub querier default")), nil
 	}
-	return s.fn(ctx, workDir, prompt, model)
+	out, err := s.fn(ctx, cfg.WorkDir, cfg.Prompt, cfg.Model)
+	if err != nil {
+		return nil, err
+	}
+	return json.RawMessage(out), nil
+}
+
+func approveVerdict(reason string) string { return verdictJSON("approve", reason) }
+func rejectVerdict(reason string) string  { return verdictJSON("reject", reason) }
+
+func verdictJSON(verdict, reason string) string {
+	out, _ := json.Marshal(map[string]string{"verdict": verdict, "reason": reason})
+	return string(out)
 }
 
 // stubConnectivity satisfies the Connectivity interface for tests.

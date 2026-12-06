@@ -74,6 +74,16 @@ type RunConfig struct {
 	TaskID string
 }
 
+// QueryConfig configures a one-shot print-mode query whose answer is the
+// structured output conforming to Schema (a --json-schema document).
+type QueryConfig struct {
+	WorkDir      string
+	Prompt       string
+	Model        string
+	Schema       string
+	AllowedTools []string
+}
+
 // Result describes the outcome of a Claude run.
 type Result struct {
 	Completed          bool      // true if the agent ended its turn with a valid structured completion

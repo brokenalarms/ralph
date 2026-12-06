@@ -20,6 +20,6 @@ Use Read, Grep, and Glob to inspect the code. Do not guess — find the specific
 
 If no acceptance criteria are listed above, evaluate the agent's claim against the task description only.
 
-Reply with exactly one line: YES or NO followed by a one-sentence reason.
-Example: YES — the Shift+Enter handler already calls duplicateSelected() and three tests verify the behavior.
-Example: NO — the event handler checks event.shift but never calls duplicateSelected, so the fix is not present.
+Return your verdict: `approve` only when every acceptance criterion is already met in the current codebase, otherwise `reject`. Give a one-sentence reason naming the code that proves it.
+Example: approve — the Shift+Enter handler already calls duplicateSelected() and three tests verify the behavior.
+Example: reject — the event handler checks event.shift but never calls duplicateSelected, so the fix is not present.

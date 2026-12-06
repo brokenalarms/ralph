@@ -45,10 +45,14 @@ type Result struct {
 	Passed        bool
 	NoDiff        bool // true when verification passed because no diff was found
 	ScriptMissing bool // true when no ralph:verify script was found — not a test failure
-	Reason        string
-	Details       string
-	Command       string // the command that was run (e.g. "npm run ralph:verify")
-	Dir           string // the directory the command ran in
+	// Inconclusive is true when the check could not reach a verdict (the LLM
+	// query failed or its answer did not decode). It is never a pass; the
+	// caller aborts verification rather than treating it as a rejection.
+	Inconclusive bool
+	Reason       string
+	Details      string
+	Command      string // the command that was run (e.g. "npm run ralph:verify")
+	Dir          string // the directory the command ran in
 }
 
 // TestCommand holds the detected test runner for a project.
@@ -336,22 +340,6 @@ func BuildReviewPrompt(in ReviewPromptInput) (string, error) {
 	prompt = strings.ReplaceAll(prompt, "{{DIFF_SOURCE}}", source)
 	prompt = strings.ReplaceAll(prompt, "{{DIFF}}", diff)
 	return prompt, nil
-}
-
-// ParseReviewResponse interprets a YES/NO LLM response and returns a Result.
-// Pure function: string in, Result out. The leading "YES" or "NO" token
-// (case-insensitive) determines pass/fail; the remainder of the response
-// becomes the Reason / Details. Whitespace is trimmed.
-func ParseReviewResponse(response string) Result {
-	response = strings.TrimSpace(response)
-	if strings.HasPrefix(strings.ToUpper(response), "NO") {
-		return Result{
-			Passed:  false,
-			Reason:  "LLM verification rejected: " + response,
-			Details: response,
-		}
-	}
-	return Result{Passed: true, Reason: "LLM verified: " + response}
 }
 
 // CompileCheck verifies that all packages (including test files) compile

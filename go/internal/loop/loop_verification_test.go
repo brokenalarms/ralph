@@ -727,10 +727,6 @@ func (s *signalCallingRunner) StopStreaming() {}
 
 func (s *signalCallingRunner) InjectMessage(_ string) error { return nil }
 
-func (s *signalCallingRunner) Query(_ context.Context, _, _, _ string, _ []string) (string, error) {
-	return "NO: stub", nil
-}
-
 // Verifies that LLM verification pass logs with green (Success) color
 // and LLM verification reject logs with red (Error) color.
 //
@@ -746,15 +742,15 @@ func TestLoop_LLMVerificationLogColors(t *testing.T) {
 	}{
 		{
 			name:       "LLM pass logs green",
-			queryReply: "YES: diff matches requirements",
+			queryReply: approveVerdict("diff matches requirements"),
 			wantColor:  logging.Green,
-			wantMsg:    "LLM verified: LLM verified: YES: diff matches requirements",
+			wantMsg:    "LLM verified: diff matches requirements",
 		},
 		{
 			name:       "LLM reject logs red",
-			queryReply: "NO: missing error handling",
+			queryReply: rejectVerdict("missing error handling"),
 			wantColor:  logging.Red,
-			wantMsg:    "LLM verification rejected: NO: missing error handling",
+			wantMsg:    "LLM verification rejected: missing error handling",
 		},
 	}
 

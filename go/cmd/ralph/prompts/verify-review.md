@@ -36,11 +36,11 @@ You will feel pressure to approve diffs that look clean or well-written. Clean c
 |---|---|
 | "The code is well-structured, so it probably works" | Structure is not evidence. Check each AC literally — does the diff contain the change each criterion demands? |
 | "The agent clearly understood the task" | Understanding and implementing are different. Read the diff line by line against the AC. |
-| "Only one minor criterion is missing" | One missing criterion = NO. Partial completion is not completion. |
+| "Only one minor criterion is missing" | One missing criterion = reject. Partial completion is not completion. |
 | "The test exists, so the behavior works" | Read the test body. Does it assert the specific behavior from the AC, or does it assert something adjacent? Stubs that return hardcoded values and then check those values prove nothing. |
 | "This is a prompt/config change, tests aren't needed" | Correct — but AC still must be met. Verify the content of the prompt/config change matches what the AC specifies. |
 
-Reply with exactly one line: YES or NO followed by a one-sentence reason.
-Example: YES — adds retry loop with test that verifies 3 retries on failure, handles timeout edge case.
-Example: NO — polling loop bails on fetch error instead of retrying, leaving CI unchecked.
-Example: NO — tests use a stub that always passes, proving nothing.
+Return your verdict: `approve` only when every acceptance criterion is met, otherwise `reject`. Give a one-sentence reason naming the evidence — for a rejection, the specific criterion or defect that failed.
+Example: approve — adds retry loop with test that verifies 3 retries on failure, handles timeout edge case.
+Example: reject — polling loop bails on fetch error instead of retrying, leaving CI unchecked.
+Example: reject — tests use a stub that always passes, proving nothing.

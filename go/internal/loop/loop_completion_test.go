@@ -213,7 +213,7 @@ func TestLoop_NoCodeNeeded_ClosesTaskWithoutCommits(t *testing.T) {
 		Git:          gm,
 		TaskBackend:  backend,
 		Logger:       logger,
-		Verifier:     newTestVerifier(t, cfg, logger, verifierTestStubs{queryResponse: "YES: fix already present"}),
+		Verifier:     newTestVerifier(t, cfg, logger, verifierTestStubs{queryResponse: approveVerdict("fix already present")}),
 		Connectivity: onlineStubConnectivity(),
 	})
 	l.runner = runner

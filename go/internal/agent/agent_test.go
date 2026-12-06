@@ -84,7 +84,7 @@ func TestRun_RefusesProjectDirAsWorkDir(t *testing.T) {
 func TestQuery_RefusesProjectDirAsWorkDir(t *testing.T) {
 	const projectDir = "/tmp/project"
 	r := New(&testLogger{}, projectDir)
-	_, err := r.Query(context.Background(), projectDir, "test", "", nil)
+	_, err := r.Query(context.Background(), claude.QueryConfig{WorkDir: projectDir, Prompt: "test"})
 	if err == nil {
 		t.Fatal("expected error when workDir == projectDir")
 	}
@@ -93,7 +93,7 @@ func TestQuery_RefusesProjectDirAsWorkDir(t *testing.T) {
 // Query must refuse to spawn when workDir is empty.
 func TestQuery_RefusesEmptyWorkDir(t *testing.T) {
 	r := New(&testLogger{}, "/tmp/project")
-	_, err := r.Query(context.Background(), "", "test", "", nil)
+	_, err := r.Query(context.Background(), claude.QueryConfig{Prompt: "test"})
 	if err == nil {
 		t.Fatal("expected error when workDir is empty")
 	}
@@ -150,5 +150,41 @@ func TestRunner_StdoutStderr_Defaults(t *testing.T) {
 	}
 	if r.stderr() != os.Stderr {
 		t.Error("stderr() should default to os.Stderr")
+	}
+}
+
+// A verifier query's answer is only trusted when the CLI envelope reports a
+// successful result carrying structured output; the structured output is
+// returned verbatim for the caller to decode against its own schema.
+func TestDecodeQueryResult_SuccessReturnsStructuredOutput(t *testing.T) {
+	out := []byte(`{"type":"result","subtype":"success","is_error":false,"structured_output":{"verdict":"approve","reason":"all met"}}`)
+	got, err := decodeQueryResult(out)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if string(got) != `{"verdict":"approve","reason":"all met"}` {
+		t.Errorf("structured output = %s", got)
+	}
+}
+
+// Every non-success envelope — an error result, a non-success subtype, a
+// null or missing structured_output, or output that is not JSON at all —
+// must surface as an error so the verifier can never mistake a failed query
+// for an answer.
+func TestDecodeQueryResult_RejectsUnsuccessfulEnvelopes(t *testing.T) {
+	cases := map[string]string{
+		"is_error":            `{"type":"result","subtype":"success","is_error":true,"structured_output":{"verdict":"approve","reason":"x"}}`,
+		"non-success subtype": `{"type":"result","subtype":"error_max_turns","is_error":false,"structured_output":{"verdict":"approve","reason":"x"}}`,
+		"null output":         `{"type":"result","subtype":"success","is_error":false,"structured_output":null}`,
+		"missing output":      `{"type":"result","subtype":"success","is_error":false}`,
+		"not json":            `API Error: rate limit reached`,
+	}
+	for name, out := range cases {
+		t.Run(name, func(t *testing.T) {
+			got, err := decodeQueryResult([]byte(out))
+			if err == nil {
+				t.Fatalf("expected error, got structured output %s", got)
+			}
+		})
 	}
 }
