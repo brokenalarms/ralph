@@ -51,10 +51,11 @@ type fixPlan struct {
 	signalTimeHead string
 	logDomain      logging.Domain
 	// resumeSessionID, when non-empty, is the iteration agent's session: the
-	// first fix attempt resumes it (on resumeModel) instead of spawning a
+	// first fix attempt resumes it (on resumeModel and resumeEffort) instead of spawning a
 	// cold fix agent. Empty for fix flows with no iteration session to resume.
 	resumeSessionID string
 	resumeModel     string
+	resumeEffort    string
 }
 
 // runFixLoop is the generic "evaluate checks -> spawn fix agent ->
@@ -129,6 +130,7 @@ func (l *Loop) runFixAttempt(ctx context.Context, plan fixPlan, attempt int, fai
 			Ctx:           ctx,
 			SessionID:     plan.resumeSessionID,
 			Model:         plan.resumeModel,
+			Effort:        plan.resumeEffort,
 			FailureKind:   plan.spawnDescription,
 			FailureOutput: failureOutput,
 			WorkDir:       plan.workDir,

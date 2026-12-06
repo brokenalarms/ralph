@@ -30,6 +30,25 @@ const (
 
 var interruptTestTask = taskContext{id: interruptTestTaskID, title: "Fix login"}
 
+// interruptReasonFragments are the per-reason fragment files the fixture
+// prompts directory provides; each fixture's content names its own file, so a
+// rendered prompt shows which fragment was selected.
+var interruptReasonFragments = []string{"resume-interrupted-feedback.md", "resume-interrupted-usage-limit.md"}
+
+func fragmentFixture(file string) string { return "fragment-from-" + file }
+
+func writeInterruptTemplates(t *testing.T, promptsDir string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(promptsDir, "resume-interrupted.md"), []byte(interruptTestTemplate), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range interruptReasonFragments {
+		if err := os.WriteFile(filepath.Join(promptsDir, file), []byte(fragmentFixture(file)+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // newInterruptResumeLoop builds a Loop whose iteration runner plays back
 // results in order and records every RunConfig into the returned slice.
 func newInterruptResumeLoop(t *testing.T, backend *testutil.MutableBackend, results []claude.Result) (*Loop, *[]claude.RunConfig) {
@@ -38,9 +57,7 @@ func newInterruptResumeLoop(t *testing.T, backend *testutil.MutableBackend, resu
 	ralphDir := filepath.Join(dir, ".ralph")
 	promptsDir := filepath.Join(dir, "prompts")
 	createPromptTemplates(t, promptsDir)
-	if err := os.WriteFile(filepath.Join(promptsDir, "resume-interrupted.md"), []byte(interruptTestTemplate), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeInterruptTemplates(t, promptsDir)
 
 	cfg := Config{
 		Dirs:          workctx.WorkContext{ProjectDir: dir, WorkDir: dir, RalphDir: ralphDir, PromptsDir: promptsDir},
@@ -83,14 +100,16 @@ func isResumedRun(run claude.RunConfig) bool {
 // or a usage limit paused it — the next run of that task continues the killed
 // session instead of starting a new agent that has lost the context. The
 // resumed session is told about the interruption and given the issue as it
-// stands now, which is where the user's feedback lives.
+// stands now, which is where the user's feedback lives. Each reason explains
+// itself through its own prompt fragment, interpolated into the message.
 func TestRunAgent_InterruptedIterationResumesItsSession(t *testing.T) {
 	interruptions := []struct {
-		name   string
-		result claude.Result
+		name     string
+		result   claude.Result
+		fragment string
 	}{
-		{name: "user feedback", result: claude.Result{FeedbackKill: true, SessionID: interruptTestSession}},
-		{name: "usage limit", result: claude.Result{RateLimited: true, ResetAt: time.Now().Add(-time.Second), SessionID: interruptTestSession}},
+		{name: "user feedback", result: claude.Result{FeedbackKill: true, SessionID: interruptTestSession}, fragment: "resume-interrupted-feedback.md"},
+		{name: "usage limit", result: claude.Result{RateLimited: true, ResetAt: time.Now().Add(-time.Second), SessionID: interruptTestSession}, fragment: "resume-interrupted-usage-limit.md"},
 	}
 	for _, tc := range interruptions {
 		t.Run(tc.name, func(t *testing.T) {
@@ -117,6 +136,9 @@ func TestRunAgent_InterruptedIterationResumesItsSession(t *testing.T) {
 			}
 			if !strings.Contains(resumed.Prompt, resumeFixtureMarker) {
 				t.Errorf("retry must be sent the resume-interrupted message, got prompt %q", resumed.Prompt)
+			}
+			if want := "reason=" + fragmentFixture(tc.fragment) + " "; !strings.Contains(resumed.Prompt, want) {
+				t.Errorf("resumed message must interpolate the %s fragment, got prompt %q", tc.fragment, resumed.Prompt)
 			}
 			if !strings.Contains(resumed.Prompt, "issue context with the user's note added") {
 				t.Errorf("resumed session must be given the issue's current context, got prompt %q", resumed.Prompt)
@@ -231,9 +253,7 @@ func TestLoop_FeedbackInterruptResumesKilledSessionThenVerifies(t *testing.T) {
 	ralphDir := filepath.Join(dir, ".ralph")
 	promptsDir := filepath.Join(dir, "prompts")
 	createPromptTemplates(t, promptsDir)
-	if err := os.WriteFile(filepath.Join(promptsDir, "resume-interrupted.md"), []byte(interruptTestTemplate), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeInterruptTemplates(t, promptsDir)
 
 	backend := interruptTestBackend()
 	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir, HeadRev: "before", DiffFullResult: "diff --git a/x b/x"})

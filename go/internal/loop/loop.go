@@ -181,7 +181,7 @@ type Config struct {
 	CascadeSkipLimit   int
 
 	// Test/compile timeouts.
-	TestIdleTimeout         time.Duration
+	TestIdleTimeout     time.Duration
 	CompileCheckTimeout time.Duration
 
 	// Network timeouts.
@@ -629,6 +629,7 @@ func (l *Loop) runAgent(ctx context.Context, task taskContext, runIteration int)
 				nextTask:       task.title,
 				sessionID:      c.SessionID,
 				agentModel:     agentModel,
+				agentEffort:    agentEffort,
 			})
 			if skipReason != "" {
 				l.skipTask(task.id, tasks.SkipVerificationRejected, skipReason)
