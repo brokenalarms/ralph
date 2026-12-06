@@ -84,9 +84,15 @@ Do not "modernize" these away without a reason recorded here.
 - **Bead sizing under a 1,000,000-token window.** The split guidance was
   written when overflow at 200K was the binding limit. Cost and quality over a
   long session are now the limit; the guidance has not been re-tuned.
-- **Prompt tone.** The templates still repeat rules and lean on MUST/NEVER.
-  Current models follow instructions literally and over-apply shouted rules.
-  A trimming pass is judgement work to do hands-on, not a loop bead.
+- **Prompt tone.** Current models follow instructions literally and
+  over-apply shouted rules. Partly done: PR #875 rewrote the completion
+  instructions and dropped their MUST/"you will be terminated" wording, and
+  the `claude-integration` beads replace a few specific sections (the
+  verifier's YES/NO reply format, two task-manager startup procedures). Not
+  done: a general pass over the remaining templates and the task-manager
+  prompt, which still repeat rules and lean on MUST/NEVER. That pass is
+  judgement work to do hands-on, not a loop bead — a verifier cannot check
+  "calmer and still correct".
 
 ## Refresh procedure
 
