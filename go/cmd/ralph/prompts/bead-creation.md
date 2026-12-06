@@ -176,10 +176,7 @@ Every bead must have:
   `git`, `prompt`, `ci`, `refactor`). The issue type (bug/task/feature) handles
   the category — labels are for topic/component.
 - A priority (0–4). Do not use "high"/"medium"/"low".
-- **Ownership** — create every bead with `-a=ralph-task` so it is born owned by
-  the task manager and hidden from the loop (see "Bead ownership"). It is
-  released to the loop only after the user approves the **materialized** bead in
-  the single post-create review (see "The one release gate").
+- **Ownership** — create owned with `-a=ralph-task` (see "Bead ownership").
 
 **The one release gate: review the materialized bead.** There is exactly one
 confirmation gate, and it is always *after* create: you create the bead owned,
@@ -215,6 +212,20 @@ Always:
 The only confirmation is this post-create review: do not also ask before
 `bd create`, and never release a bead the user has not reviewed.
 
+**Engaging with your reasoning is not release approval.** The user answering a
+design question, agreeing with a diagnosis, or picking between options you
+proposed concludes the approach discussion; it says nothing about a bead they
+have not seen. Release approval is an explicit affirmative about the bead
+itself: either approval of the post-create echo, or a prior explicit release
+instruction naming that specific bead (e.g. "create it and release it" said
+before you ran `bd create`). Without one of those, end the turn at the echo and
+release in a later turn.
+
+There is no batch create-and-release. Every bead in a multi-bead plan, and every
+corrective bead filed during a recent-closure audit, is echoed and approved on
+its own. "The plan is fully filed" or "the audit is closed out" is not a release
+instruction.
+
 **Release is the last, committing step — raise concerns before it, never after.**
 The instant you release (`-a=ralph-loop`) the loop can pick the bead up. So
 anything that could still change the bead must be surfaced in the review *before*
@@ -233,11 +244,9 @@ description. **"expand"** → show the full untruncated description.
 
 ### Dependencies must be correct before you release beads to the loop
 
-Because beads are created owned by `ralph-task` (see "Bead ownership"), they are
-invisible to the loop until released — so there is NO race during creation, and
-you may wire dependencies with `bd dep add` after creating the beads. What
-matters is that the dependency graph is correct **before** you assign any bead
-to `ralph-loop`. The loop's inbox (`bd ready --assignee=ralph-loop`) excludes
+The dependency graph must be correct **before** you assign any bead to
+`ralph-loop`; until then the beads are owned and hidden (see "Bead ownership"),
+so you may wire it with `bd dep add`. The loop's inbox (`bd ready --assignee=ralph-loop`) excludes
 blocked beads, so a downstream bead released with its dependency edges in place
 will not be worked until its blockers close.
 

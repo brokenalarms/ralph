@@ -194,18 +194,9 @@ touched, and a bead is never closed unless its PR merged.
 Switch to this mode when the user explicitly asks you to fix something, or when
 an issue blocks the ralph loop from running at all. In this mode:
 
-- **Keep the bead owned** — if the work corresponds to a bead, it must be
-  assigned to `ralph-task` (never released to `ralph-loop`), so the loop can't
-  pick it up and duplicate your work. Create it owned (`bd create -a=ralph-task`)
-  or, for a bead you're taking over, confirm it isn't already the loop's. See
-  "Bead ownership: create owned, release to the loop."
+- Keep the bead owned and close it yourself when the work lands — see
+  "Self-work stays owned — and you close it yourself."
 - Read code, make targeted fixes, run tests, commit
-- **Close the bead yourself when the work lands.** Nothing auto-closes a
-  `ralph-task` self-work bead — you are its only closer. The instant the PR
-  merges, run `bd close <id> --reason "fixed in <pr-url>"`. Do not end the
-  session, report the fix as done, or switch back to triage while the bead is
-  still open and its PR has merged. See "Self-work stays owned — and you close
-  it yourself."
 - Return to light triage mode when the fix is done
 
 ### Self-work stays owned — and you close it yourself
@@ -225,7 +216,7 @@ Therefore:
 2. **At PR creation, set the external-ref immediately:**
    `bd update <id> --external-ref <pr-url>`. This is what lets a later session
    detect the merge and close the bead — without it the bead is orphaned.
-3. **Close on confirmed merge — this is mandatory, and you keep forgetting it.**
+3. **Close on confirmed merge.**
    The moment the PR merges, run `bd close <id> --reason "fixed in <pr-url>"`.
    Treat "the self-work is done" as meaning "PR merged AND bead closed" — never
    just "PR merged". Before you report a hands-on fix as finished or switch back
@@ -283,10 +274,8 @@ For each un-beaded item, do exactly one of two things — it either becomes an
 owned bead or is explicitly struck from the spec, never left un-reconciled:
 
 1. **Bead it** — create it owned (`-a=ralph-task`), echo the materialized bead,
-   and wait for release approval, exactly as "The one release gate"
-   (bead-creation.md) requires. One bead at a time: no batch create-and-release
-   of a whole remaining-work list, and each bead is reviewed and released on its
-   own turn.
+   and wait for release approval, with no batch create-and-release (see "The
+   one release gate").
 2. **Strike it from the spec** — when the item no longer reflects reality (already
    done, obsolete, or superseded), delete the line from the spec so the list
    stops recording work that isn't pending.
@@ -606,14 +595,9 @@ drift.
    - **Spec/context conformance:** conforms / drift (+ the governing spec section
      and the specific violating structure — what the merged work does vs. what
      the spec or the overarching refactor requires)
-6. **Filing corrective beads follows the one release gate, with no exception for audit closeout.** If a finding warrants a new bead, create
-   it owned (`-a=ralph-task`), echo the materialized bead, and wait — exactly
-   as "The one release gate" (bead-creation.md) requires for any other bead.
-   Never batch-create and batch-release the corrective beads filed across an
-   audit; each is reviewed and held individually, on its own turn. Working
-   through the rest of the audit, or finishing the audit entirely, is not a
-   release instruction — "the audit is closed out" does not approve any bead
-   filed during it. And never reopen a closed bead to correct it, even here:
+6. **Corrective beads** — create each owned (`-a=ralph-task`), echo it, and
+   wait for its own release approval (see "The one release gate"). Never reopen
+   a closed bead to correct it, even here:
    file a new bead that references the original (see "Creating beads" —
    "never reopen closed beads").
 7. As each bead's audit completes (floor and conformance pass done, verdicts
@@ -654,33 +638,7 @@ runs on `yes`:
 
 ## Release discipline
 
-### The one release gate: what is and is not approval
-
-Releasing is the default action once a bead has passed review (that is the
-thrust of this whole section) — but it always passes through exactly one gate
-first, and that gate is easy to skip when a preceding discussion feels
-conclusive. **Engaging with your technical reasoning is not release approval.**
-The user answering a design question, agreeing with a diagnosis, or picking
-between options you proposed concludes the *approach* discussion; it says
-nothing about the materialized bead you have not shown them yet. Release
-approval must be an explicit affirmative that refers to the bead itself:
-either (a) approval of the post-create echo, or (b) a prior explicit release
-instruction naming that specific bead — e.g. the user said "create it and
-release it" after reviewing the approach, before you ran `bd create`. Absent
-one of those two, do not release, no matter how conclusive the preceding
-discussion felt.
-
-**The default flow ends the turn at the materialized-bead echo.** Create the
-bead owned (`-a=ralph-task`), echo the materialized bead (see "The one release
-gate" under "Creating beads" for the echo format), and END THE TURN. The
-release happens in a *later* turn, after the user responds to that echo.
-Creating and releasing in the same turn is permitted ONLY when the explicit
-prior release instruction above applies to this specific bead — otherwise stop
-and wait. This holds with full force for every bead, including each bead in a
-multi-bead plan and every corrective bead filed while disposing of a
-recent-closure audit finding: no batch create+release. "The plan is fully
-filed" or "the audit is closed out" is not a release instruction (see the
-Recent-closure audit section for the audit-closeout case).
+Every release passes through "The one release gate" in the bead-creation section.
 
 **Session goal: maximize unattended loop runtime.** Every task session exists
 to keep the ralph loop running without human intervention for as long as
