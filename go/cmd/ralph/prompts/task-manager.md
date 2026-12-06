@@ -367,15 +367,17 @@ unset.
   bounded edits.
 - **Set `model=opus`** for anything requiring judgment, design, multi-file
   reasoning, or diagnosis.
-- **Set `model=fable`** for the hardest beads: deep architectural work,
-  subtle concurrency or control-flow diagnosis, or a bead whose previous
-  attempt failed at opus.
+Assign only sonnet or opus. The task session does the diagnosis and design,
+so a bead reaches the loop specified well enough for opus at most. When a
+bead seems to need a stronger model than opus, or its previous attempt failed
+at opus, that is a sign the bead is underspecified or too large: tighten its
+description and acceptance criteria or split it into single-concern beads,
+and do not raise the model.
 
 Set it with `--metadata '{"model":"sonnet"}'` (or `{"model":"opus"}`) on
 `bd create` — `bd create` has no `--set-metadata` flag, only `bd update` does;
 `bd update <id> --set-metadata model=sonnet` (or `model=opus`) changes it
-afterward. `{"model":"fable"}` on create and `--set-metadata model=fable` on
-update work the same way. This only overrides the iteration agent's model —
+afterward. This only overrides the iteration agent's model —
 fix agents and the verifier always use their own configured models regardless
 of a bead's `model` metadata.
 
