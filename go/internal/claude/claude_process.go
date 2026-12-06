@@ -70,6 +70,9 @@ func (r *Runner) Run(cfg RunConfig) (Result, error) {
 		if cfg.Model != "" {
 			args = append(args, "--model", cfg.Model)
 		}
+		if cfg.Effort != "" {
+			args = append(args, "--effort", cfg.Effort)
+		}
 		args = append(args, SpendArgs(cfg.MaxBudgetUSD, cfg.FallbackModel)...)
 		if cfg.ResumeSessionID != "" {
 			args = append(args, "--resume", cfg.ResumeSessionID)

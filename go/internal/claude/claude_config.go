@@ -65,6 +65,9 @@ type RunConfig struct {
 	// If empty, the CLI default is used.
 	Model string
 
+	// Effort is the --effort level; empty leaves the CLI default.
+	Effort string
+
 	// MaxBudgetUSD caps the run's spend; 0 means no cap.
 	MaxBudgetUSD float64
 
