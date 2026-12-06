@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -777,6 +778,23 @@ func (l *Loop) handleRunResult(ctx context.Context, result claude.Result, runErr
 		l.logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Success, Model: l.cfg.WorkingModel}, "Rate limit reset — resuming")
 		l.releaseClaimForRetry(taskID)
 		return actionRetry
+	}
+	if result.BudgetExhausted {
+		capDetail := fmt.Sprintf("max_budget_usd=%s", strconv.FormatFloat(l.cfg.MaxBudgetUSD, 'f', -1, 64))
+		l.recordAttempt(AttemptEvent{
+			Summary:  "Killed: spend cap exhausted",
+			DiffStat: l.git.DiffStatRange(headBefore, l.git.HeadRev()),
+			Analysis: "budget_exhausted: run hit the " + capDetail + " spend cap; split the task or raise the cap",
+		})
+		if l.appWideRecurrence(tasks.SkipBudgetExhausted) {
+			l.logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Error, Model: l.cfg.WorkingModel}, "Spend cap exhausted again — budget_exhausted already caused a skip this streak, halting instead of parking another task.")
+			l.haltAppWide(taskID, tasks.SkipBudgetExhausted, "")
+			return actionDone
+		}
+		l.logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Error, Model: l.cfg.WorkingModel}, "Spend cap (%s) exhausted — skipping task.", capDetail)
+		l.skipTask(taskID, tasks.SkipBudgetExhausted, capDetail)
+		l.recordSkipStreak(tasks.SkipBudgetExhausted)
+		return actionSkip
 	}
 	if result.IdleTimeout || result.WallClockTimeout {
 		kind := "idle timeout"
