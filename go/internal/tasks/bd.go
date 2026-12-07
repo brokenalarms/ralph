@@ -654,15 +654,26 @@ func (b *BD) CloseTask(id string, reason string) error {
 	// checkpoint at which the remote copy of the backlog is brought current.
 	// Publishing is best-effort: the close already happened locally.
 	if err := b.pushRemote(); err != nil {
-		log.Printf("bd: dolt push: %v", err)
+		log.Printf("bd: dolt sync: %s", firstNonEmptyLine(err.Error()))
 	}
 	return nil
 }
 
-// pushRemote publishes the Dolt database to the remote `bd init` derived from
+func firstNonEmptyLine(s string) string {
+	for _, line := range strings.Split(s, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			return line
+		}
+	}
+	return ""
+}
+
+// pushRemote syncs the Dolt database with the remote `bd init` derived from
 // git origin, storing it under the hidden ref refs/dolt/data — a lossless
-// off-machine copy of the backlog that the JSONL export is not. Projects
-// initialised before bd grew sync.remote have none configured, and are a no-op.
+// off-machine copy of the backlog that the JSONL export is not. Like git, it
+// pulls before pushing so a remote with history the local DB lacks is merged
+// rather than rejected as non-fast-forward. Projects initialised before bd
+// grew sync.remote have none configured, and are a no-op.
 func (b *BD) pushRemote() error {
 	entries, err := b.configEntries("")
 	if err != nil {
@@ -670,6 +681,9 @@ func (b *BD) pushRemote() error {
 	}
 	if remote, ok := configEntryValue(entries, "sync.remote"); !ok || remote == "" {
 		return nil
+	}
+	if _, err = b.runner().Run(b.ctx(), b.ProjectDir, "dolt", "pull"); err != nil {
+		return err
 	}
 	_, err = b.runner().Run(b.ctx(), b.ProjectDir, "dolt", "push")
 	return err
