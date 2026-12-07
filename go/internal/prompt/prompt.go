@@ -88,50 +88,67 @@ func executionInstructions(v Vars) (string, error) {
 	return readTemplate(v.PromptsDir, "execution-bd.md")
 }
 
+// TaskManagerPromptInput carries the inputs of BuildTaskManagerPrompt.
+// WorkDir is the concrete session worktree the task session is anchored to
+// (e.g. .ralph/worktrees/ralph-task-*) — substituted into {{WORKTREE_DIR}} so
+// the prompt names the actual assigned directory instead of only the generic
+// ".ralph/worktrees/" wording. StartupContext is the pre-loaded output of bd
+// list/ready — injected so the task manager can present the summary without
+// making tool calls.
+type TaskManagerPromptInput struct {
+	PromptsDir     string
+	ProjectDir     string
+	WorkDir        string
+	RalphDir       string
+	StartupContext string
+}
+
 // BuildTaskManagerPrompt assembles the system prompt for the interactive
 // task manager pane, substituting project, worktree, and ralph directory
-// paths. workDir is the concrete session worktree the task session is
-// anchored to (e.g. .ralph/worktrees/ralph-task-*) — substituted into
-// {{WORKTREE_DIR}} so the prompt names the actual assigned directory instead
-// of only the generic ".ralph/worktrees/" wording. startupContext is the
-// pre-loaded output of bd list/ready — injected so the task manager can
-// present the summary without making tool calls.
-func BuildTaskManagerPrompt(promptsDir, projectDir, workDir, ralphDir, startupContext string) (string, error) {
-	tmpl, err := readTemplate(promptsDir, "task-manager.md")
+// paths.
+func BuildTaskManagerPrompt(in TaskManagerPromptInput) (string, error) {
+	tmpl, err := readTemplate(in.PromptsDir, "task-manager.md")
 	if err != nil {
 		return "", err
 	}
-	beadCreation, err := readTemplate(promptsDir, "bead-creation.md")
+	beadCreation, err := readTemplate(in.PromptsDir, "bead-creation.md")
 	if err != nil {
 		return "", err
 	}
 	r := strings.NewReplacer(
-		"{{PROJECT_DIR}}", projectDir,
-		"{{WORKTREE_DIR}}", workDir,
-		"{{RALPH_DIR}}", ralphDir,
-		"{{STARTUP_CONTEXT}}", startupContext,
+		"{{PROJECT_DIR}}", in.ProjectDir,
+		"{{WORKTREE_DIR}}", in.WorkDir,
+		"{{RALPH_DIR}}", in.RalphDir,
+		"{{STARTUP_CONTEXT}}", in.StartupContext,
 	)
 	return r.Replace(tmpl + "\n" + beadCreation), nil
+}
+
+type ReviewPromptInput struct {
+	PromptsDir  string
+	ProjectDir  string
+	RalphDir    string
+	Reflections string
 }
 
 // BuildReviewPrompt assembles the system prompt for the interactive review
 // session, combining the shared quality standards with the code style guide,
 // post-mortem reflection analysis, and shared bead creation guidance.
-func BuildReviewPrompt(promptsDir, projectDir, ralphDir, reflections string) (string, error) {
-	shared, err := readTemplate(promptsDir, "shared.md")
+func BuildReviewPrompt(in ReviewPromptInput) (string, error) {
+	shared, err := readTemplate(in.PromptsDir, "shared.md")
 	if err != nil {
 		return "", err
 	}
-	style, err := readTemplate(promptsDir, "style-guide.md")
+	style, err := readTemplate(in.PromptsDir, "style-guide.md")
 	if err != nil {
 		return "", err
 	}
-	beadCreation, err := readTemplate(promptsDir, "bead-creation.md")
+	beadCreation, err := readTemplate(in.PromptsDir, "bead-creation.md")
 	if err != nil {
 		return "", err
 	}
 
-	review, err := reviewInstructions(promptsDir, projectDir, ralphDir, style, reflections)
+	review, err := reviewInstructions(in.PromptsDir, in.ProjectDir, in.RalphDir, style, in.Reflections)
 	if err != nil {
 		return "", err
 	}

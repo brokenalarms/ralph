@@ -250,12 +250,6 @@ func hasHelpFlag(args []string) bool {
 	return false
 }
 
-// interactiveSessionConfig captures everything that differs between the
-// interactive sessions launched by runInteractiveSession — currently
-// `ralph review` and `ralph task`. Everything else (help-flag check, repo
-// resolution, prompts-dir fallback, worktree setup, the Interactive call,
-// and the post-exit settle delay) is shared prologue that lives in
-// runInteractiveSession itself.
 type sessionPromptInput struct {
 	ProjectCfg config.Config
 	GM         git.Ops
@@ -265,6 +259,12 @@ type sessionPromptInput struct {
 	WorkDir    string
 }
 
+// interactiveSessionConfig captures everything that differs between the
+// interactive sessions launched by runInteractiveSession — currently
+// `ralph review` and `ralph task`. Everything else (help-flag check, repo
+// resolution, prompts-dir fallback, worktree setup, the Interactive call,
+// and the post-exit settle delay) is shared prologue that lives in
+// runInteractiveSession itself.
 type interactiveSessionConfig struct {
 	usage func()
 	// model selects the session's model from the project's config.toml.
@@ -399,7 +399,12 @@ func handleReview(sub config.Subcommand, log *logging.Logger) int {
 			if err != nil {
 				log.Emit(logging.Opts{Level: logging.Warn}, "Failed to read reflections: %v", err)
 			}
-			systemPrompt, err := prompt.BuildReviewPrompt(in.PromptsDir, in.ProjectDir, in.RalphDir, reflections)
+			systemPrompt, err := prompt.BuildReviewPrompt(prompt.ReviewPromptInput{
+				PromptsDir:  in.PromptsDir,
+				ProjectDir:  in.ProjectDir,
+				RalphDir:    in.RalphDir,
+				Reflections: reflections,
+			})
 			if err != nil {
 				return "", fmt.Errorf("failed to build review prompt: %w", err)
 			}
@@ -540,7 +545,13 @@ func handleTask(sub config.Subcommand, log *logging.Logger) int {
 				ProjectDir:   in.ProjectDir,
 				Log:          log,
 			})
-			systemPrompt, err := prompt.BuildTaskManagerPrompt(in.PromptsDir, in.ProjectDir, in.WorkDir, in.RalphDir, startupCtx)
+			systemPrompt, err := prompt.BuildTaskManagerPrompt(prompt.TaskManagerPromptInput{
+				PromptsDir:     in.PromptsDir,
+				ProjectDir:     in.ProjectDir,
+				WorkDir:        in.WorkDir,
+				RalphDir:       in.RalphDir,
+				StartupContext: startupCtx,
+			})
 			if err != nil {
 				return "", fmt.Errorf("failed to build task manager prompt: %w", err)
 			}
