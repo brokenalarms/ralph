@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -2781,7 +2782,7 @@ func TestBD_CloseTask_PushesDoltRemoteAfterClose(t *testing.T) {
 			ordered = append(ordered, strings.Join(c, " "))
 		}
 	}
-	want := []string{"close abc123 --reason done", "dolt push"}
+	want := []string{"close abc123 --reason done", "dolt pull", "dolt push"}
 	if !reflect.DeepEqual(ordered, want) {
 		t.Errorf("runner calls = %v, want %v", ordered, want)
 	}
@@ -2850,7 +2851,7 @@ func TestBD_CloseTask_PushFailureIsNonFatal(t *testing.T) {
 		if len(args) > 1 && args[0] == "config" && args[1] == "show" {
 			return `[{"key":"sync.remote","value":"origin","source":"config.yaml"}]`, nil
 		}
-		if len(args) > 0 && args[0] == "dolt" {
+		if len(args) > 1 && args[0] == "dolt" && args[1] == "push" {
 			pushed = true
 			return "", errors.New("remote unreachable")
 		}
@@ -2862,6 +2863,40 @@ func TestBD_CloseTask_PushFailureIsNonFatal(t *testing.T) {
 	}
 	if !pushed {
 		t.Error("expected dolt push to be attempted")
+	}
+}
+
+// Proves: a failed pull (unreachable remote, merge conflict) stops the sync —
+// the diverged remote is never pushed over — yet the locally closed bead still
+// reports success, and the multi-line dolt error is logged as one line.
+func TestBD_CloseTask_PullFailureSkipsPushAndLogsOneLine(t *testing.T) {
+	var logged bytes.Buffer
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+
+	var calls []string
+	runner := func(_ context.Context, dir string, args ...string) (string, error) {
+		calls = append(calls, strings.Join(args, " "))
+		if len(args) > 1 && args[0] == "config" && args[1] == "show" {
+			return `[{"key":"sync.remote","value":"origin","source":"config.yaml"}]`, nil
+		}
+		if len(args) > 1 && args[0] == "dolt" && args[1] == "pull" {
+			return "", errors.New("\nmerge conflict in issues\nhint: resolve it\nhint: and retry")
+		}
+		return "", nil
+	}
+	b := setupBD(t, runner)
+	if err := b.CloseTask("abc123", "done"); err != nil {
+		t.Errorf("CloseTask err = %v, want nil when only the pull failed", err)
+	}
+	for _, c := range calls {
+		if c == "dolt push" {
+			t.Errorf("dolt push must not run after a failed pull, calls = %v", calls)
+		}
+	}
+	got := strings.TrimSpace(logged.String())
+	if !strings.HasSuffix(got, "bd: dolt sync: merge conflict in issues") || strings.Contains(got, "hint") {
+		t.Errorf("log = %q, want single line ending 'bd: dolt sync: merge conflict in issues'", got)
 	}
 }
 
