@@ -269,7 +269,7 @@ func TestBuildTaskManagerPrompt(t *testing.T) {
 	projectDir := "/home/user/proj"
 	worktreeDir := "/home/user/proj/.ralph/worktrees/session"
 	ralphDir := "/home/user/proj/.ralph"
-	result, err := BuildTaskManagerPrompt(dir, projectDir, worktreeDir, ralphDir, "")
+	result, err := BuildTaskManagerPrompt(TaskManagerPromptInput{PromptsDir: dir, ProjectDir: projectDir, WorkDir: worktreeDir, RalphDir: ralphDir})
 	if err != nil {
 		t.Fatalf("BuildTaskManagerPrompt error: %v", err)
 	}
@@ -287,7 +287,7 @@ func TestBuildTaskManagerPrompt(t *testing.T) {
 func TestBuildTaskManagerPrompt_InjectsStartupContext(t *testing.T) {
 	dir := promptsDir(t)
 	ctx := "$ bd list\nralph-abc  P1 bug  open  fix the widget"
-	result, err := BuildTaskManagerPrompt(dir, "/proj", "/proj/.ralph/worktrees/session", "/proj/.ralph", ctx)
+	result, err := BuildTaskManagerPrompt(TaskManagerPromptInput{PromptsDir: dir, ProjectDir: "/proj", WorkDir: "/proj/.ralph/worktrees/session", RalphDir: "/proj/.ralph", StartupContext: ctx})
 	if err != nil {
 		t.Fatalf("BuildTaskManagerPrompt error: %v", err)
 	}
@@ -301,7 +301,7 @@ func TestBuildTaskManagerPrompt_InjectsStartupContext(t *testing.T) {
 
 // Proves: BuildTaskManagerPrompt returns an error when the template is missing.
 func TestBuildTaskManagerPrompt_MissingTemplate(t *testing.T) {
-	_, err := BuildTaskManagerPrompt("/nonexistent/path", "/proj", "/proj/.ralph/worktrees/session", "/proj/.ralph", "")
+	_, err := BuildTaskManagerPrompt(TaskManagerPromptInput{PromptsDir: "/nonexistent/path", ProjectDir: "/proj", WorkDir: "/proj/.ralph/worktrees/session", RalphDir: "/proj/.ralph"})
 	if err == nil {
 		t.Fatal("expected error for missing task-manager.md template")
 	}
@@ -312,7 +312,7 @@ func TestBuildTaskManagerPrompt_MissingTemplate(t *testing.T) {
 // creates beads with detail sufficient for loop agents to execute.
 func TestBuildTaskManagerPrompt_IncludesQualityGuidelines(t *testing.T) {
 	dir := promptsDir(t)
-	result, err := BuildTaskManagerPrompt(dir, "/proj", "/proj/.ralph/worktrees/session", "/proj/.ralph", "")
+	result, err := BuildTaskManagerPrompt(TaskManagerPromptInput{PromptsDir: dir, ProjectDir: "/proj", WorkDir: "/proj/.ralph/worktrees/session", RalphDir: "/proj/.ralph"})
 	if err != nil {
 		t.Fatalf("BuildTaskManagerPrompt error: %v", err)
 	}
@@ -325,7 +325,7 @@ func TestBuildTaskManagerPrompt_IncludesQualityGuidelines(t *testing.T) {
 func TestTaskManagerPrompt_WorktreeSectionNamesConcretePath(t *testing.T) {
 	dir := promptsDir(t)
 	worktreeDir := "/proj/.ralph/worktrees/ralph-task-abc123"
-	result, err := BuildTaskManagerPrompt(dir, "/proj", worktreeDir, "/proj/.ralph", "")
+	result, err := BuildTaskManagerPrompt(TaskManagerPromptInput{PromptsDir: dir, ProjectDir: "/proj", WorkDir: worktreeDir, RalphDir: "/proj/.ralph"})
 	if err != nil {
 		t.Fatalf("BuildTaskManagerPrompt error: %v", err)
 	}
@@ -346,7 +346,7 @@ func TestTaskManagerPrompt_WorktreeSectionNamesConcretePath(t *testing.T) {
 func TestBuildReviewPrompt(t *testing.T) {
 	dir := promptsDir(t)
 	projectDir := "/tmp/project"
-	result, err := BuildReviewPrompt(dir, projectDir, "/tmp/project/.ralph", "some reflections")
+	result, err := BuildReviewPrompt(ReviewPromptInput{PromptsDir: dir, ProjectDir: projectDir, RalphDir: "/tmp/project/.ralph", Reflections: "some reflections"})
 	if err != nil {
 		t.Fatalf("BuildReviewPrompt error: %v", err)
 	}
@@ -362,7 +362,7 @@ func TestBuildReviewPrompt(t *testing.T) {
 
 // Proves: BuildReviewPrompt returns an error when prompts directory is missing.
 func TestBuildReviewPrompt_MissingTemplate(t *testing.T) {
-	_, err := BuildReviewPrompt("/nonexistent", "/tmp", "/tmp/.ralph", "")
+	_, err := BuildReviewPrompt(ReviewPromptInput{PromptsDir: "/nonexistent", ProjectDir: "/tmp", RalphDir: "/tmp/.ralph"})
 	if err == nil {
 		t.Error("expected error for missing prompts directory")
 	}
@@ -372,7 +372,7 @@ func TestBuildReviewPrompt_MissingTemplate(t *testing.T) {
 // review agent knows how to create well-formed beads.
 func TestBuildReviewPrompt_IncludesBeadCreationGuidance(t *testing.T) {
 	dir := promptsDir(t)
-	result, err := BuildReviewPrompt(dir, "/tmp/project", "/tmp/project/.ralph", "")
+	result, err := BuildReviewPrompt(ReviewPromptInput{PromptsDir: dir, ProjectDir: "/tmp/project", RalphDir: "/tmp/project/.ralph"})
 	if err != nil {
 		t.Fatalf("BuildReviewPrompt error: %v", err)
 	}
@@ -384,7 +384,7 @@ func TestBuildReviewPrompt_IncludesBeadCreationGuidance(t *testing.T) {
 // from the task manager.
 func TestBuildReviewPrompt_IncludesQualityGuidelines(t *testing.T) {
 	dir := promptsDir(t)
-	review, err := BuildReviewPrompt(dir, "/tmp/project", "/tmp/project/.ralph", "")
+	review, err := BuildReviewPrompt(ReviewPromptInput{PromptsDir: dir, ProjectDir: "/tmp/project", RalphDir: "/tmp/project/.ralph"})
 	if err != nil {
 		t.Fatalf("BuildReviewPrompt error: %v", err)
 	}

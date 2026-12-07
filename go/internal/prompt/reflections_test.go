@@ -124,7 +124,7 @@ func TestBuildReviewPrompt_IncludesReflectionContent(t *testing.T) {
 	dir := promptsDir(t)
 	reflections := "# Task XYZ\n## What was discovered\n- Exit code handling issue"
 
-	result, err := BuildReviewPrompt(dir, "/tmp/project", "/tmp/project/.ralph", reflections)
+	result, err := BuildReviewPrompt(ReviewPromptInput{PromptsDir: dir, ProjectDir: "/tmp/project", RalphDir: "/tmp/project/.ralph", Reflections: reflections})
 	if err != nil {
 		t.Fatalf("BuildReviewPrompt error: %v", err)
 	}
@@ -140,7 +140,7 @@ func TestBuildReviewPrompt_IncludesReflectionContent(t *testing.T) {
 func TestBuildReviewPrompt_EmptyReflections(t *testing.T) {
 	dir := promptsDir(t)
 
-	result, err := BuildReviewPrompt(dir, "/tmp/project", "/tmp/project/.ralph", "")
+	result, err := BuildReviewPrompt(ReviewPromptInput{PromptsDir: dir, ProjectDir: "/tmp/project", RalphDir: "/tmp/project/.ralph"})
 	if err != nil {
 		t.Fatalf("BuildReviewPrompt error: %v", err)
 	}
