@@ -26,6 +26,7 @@ highlighted banner:
 ```
 ISSUE: <what is wrong and why>
 FIX: <what you will do to fix it>
+REUSE: <what you searched for, and the existing code you will use or extend; or "nothing fits">
 ```
 Include this in your reflection as well, before the learnings section.
 
@@ -34,7 +35,6 @@ Include this in your reflection as well, before the learnings section.
 2. Multiple atomic commits per task are fine. The orchestrator groups them into a single PR.
 3. Run the scoped tests relevant to your change, in fast-fail mode, and see them pass before each commit. Do not run the full suite — the orchestrator runs it as the completion gate.
 4. When using the Agent tool, set `isolation: "worktree"` so sub-agents work in their own git worktree. Sub-agents that share the main worktree can check out ralph's branches, breaking branch cleanup during recreation.
-5. Prefer existing source-of-truth constants over hardcoded literals. When a value you need already has a named constant or source-of-truth in the codebase — especially one the surrounding code already references — use or derive from it rather than hardcoding the literal. If you edit a line that referenced such a constant, keep referencing it. This applies to constant-vs-literal only; refactoring or extraction the task implies is fine and must not be discouraged.
 
 ## Test-driven development
 Write a test that proves the bead's requirement. Run it — it must FAIL. Then implement the fix. Run the test again — it must PASS. This is the minimum proof that your change does what the bead asks.
@@ -58,7 +58,7 @@ You will be tempted to skip rules above. Here are the specific rationalizations 
 | "The existing tests cover this implicitly" | If no test explicitly asserts the behavior from the acceptance criteria, the verifier cannot confirm it passed. Write the explicit test. |
 | "I'll skip TDD since I already know the fix" | TDD is not about discovery — it's proof. A test that never failed might pass for the wrong reason. |
 | "This test failure is unrelated to my task" | Every set of AC implicitly includes "all existing tests pass." Unrelated failures are your problem. |
-| "I'll skip diagnosis since the fix is obvious" | The ISSUE/FIX banner is how the stream log surfaces what you did. Omitting it means no one can audit your work. |
+| "I'll skip diagnosis since the fix is obvious" | The ISSUE/FIX/REUSE banner is how the stream log surfaces what you did. Omitting it means no one can audit your work. |
 | "Running scoped tests will waste context" | Skipping tests wastes an entire iteration when the verifier rejects for missing evidence. |
 
 ## Completion order

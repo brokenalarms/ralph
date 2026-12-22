@@ -39,7 +39,7 @@ Using the style guide above, identify:
 - Files over 500 lines with distinct responsibilities worth splitting
 - Dead code: unused functions, unreachable branches, commented-out blocks
 - Naming issues in recently changed code
-- Duplicated logic that has grown past three occurrences
+- The same rule, limit, lookup or label decided in more than one place, however short
 
 ### How to present
 

@@ -703,7 +703,8 @@ before releasing it:
   and a merge — several minutes and a full agent context of tokens. A
   few-line edit as its own bead is mostly overhead.
 - **Group by file and theme:** edits to the same file(s) that serve one goal
-  are one bead and one PR, even when they are several distinct edits.
+  are one bead and one PR, even when they are several distinct edits. Related
+  small fixes are one bead too, with one commit each, so they share a CI run.
 - **The upper bound is verifier reach:** the acceptance criteria stay a
   bounded, independently checkable list, and the diff stays small enough to
   check against every criterion. With a 1,000,000-token window, context
