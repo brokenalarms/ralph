@@ -1,12 +1,15 @@
 ## Standards
 
 ### One way to do each thing
-- Before writing a function, type, constant or lookup, search for one that already answers the question: first any index in AGENTS.md or CLAUDE.md, then the code, private functions included. Use it, or extend it where it lives. If it is private or in the wrong module, move it to a shared home first; that is part of the task, not extra scope.
-- Each rule, limit, lookup, label and parser has one home. When the task touches one that is decided in two places, keep one and delete the other in the same task. Use a named constant rather than typing its value again.
+- Before writing a function, type, constant or lookup, search for one that answers the question or comes close: first any index in AGENTS.md or CLAUDE.md, then the code, private functions included. Then follow "When something close exists" below. If what you need is private or in the wrong module, move it to a shared home first; that is part of the task, not extra scope.
+- Each rule, limit, lookup, label and parser has one home. When the task touches one that is decided in two places, bring them together in the same task. Use a named constant rather than typing its value again.
 - Make a second copy hard to add. A type or a private symbol that leaves no other way is best. Next is a lint or architecture test that fails on a second one, in projects that have such checks. Skip the guard when it costs more than the copy would. A test of the first copy is not a guard.
 - Write functions declaratively: declare the data up front, build the result as one value and return it at the end. Return early only from guards at the top.
-- Build bigger answers from small, reusable functions. Each answers one question, is named for what the thing is rather than what to do about it, and takes what it needs as arguments. For example, `hasUsableAnchorBox(el)` returns `hasMeaningfulArea(rect) && isOnScreen(rect)`, and one orchestrator combines such checks and decides what to do.
+- Build bigger answers from small, reusable functions. Each answers one question, is named for what the thing is rather than what to do about it, and takes what it needs as arguments. For example, `isVisible` is `isOnScreen && isPainted`, and one orchestrator combines such checks and decides what to do.
 - Keep the balance: one repeated line does not need a function. What must not be repeated is a decision.
+
+### When something close exists
+{{REUSE_GUIDE}}
 
 ### Testing
 - Every new feature, behavior, or bug fix requires a test that proves it works. Code without a test is not finished. If you can't test it, rethink the design until you can.

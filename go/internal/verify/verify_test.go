@@ -497,13 +497,7 @@ func TestFilterFailures_NoPassingLines(t *testing.T) {
 // implementations and that code-specific criteria (tests, error handling)
 // should not be required for non-code changes.
 func TestBuildReviewPrompt_PromptChangeGuidance(t *testing.T) {
-	promptsDir := t.TempDir()
-	src := filepath.Join("..", "..", "cmd", "ralph", "prompts", "verify-review.md")
-	data, err := os.ReadFile(src)
-	if err != nil {
-		t.Fatalf("failed to read verify-review.md from source: %v", err)
-	}
-	os.WriteFile(filepath.Join(promptsDir, "verify-review.md"), data, 0o644)
+	promptsDir := filepath.Join("..", "..", "cmd", "ralph", "prompts")
 
 	prompt, err := BuildReviewPrompt(ReviewPromptInput{
 		PromptsDir:  promptsDir,
@@ -528,6 +522,23 @@ func TestBuildReviewPrompt_PromptChangeGuidance(t *testing.T) {
 		if !strings.Contains(strings.ToLower(prompt), strings.ToLower(c.snippet)) {
 			t.Errorf("prompt missing guidance: %s (looked for %q)", c.desc, c.snippet)
 		}
+	}
+}
+
+// The verifier judges reuse by the same guide the coding agent was given. A
+// diff that itself contains the guide's placeholder is shown to the reviewer
+// as written, since only the template's own placeholder is filled in.
+func TestBuildReviewPrompt_FillsInReuseGuide(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "verify-review.md"), []byte("GUIDE: {{REUSE_GUIDE}}\nDIFF: {{DIFF}}"), 0o644)
+	os.WriteFile(filepath.Join(dir, "reuse-guide.md"), []byte("use, widen, split or keep apart\n"), 0o644)
+
+	got, err := BuildReviewPrompt(ReviewPromptInput{PromptsDir: dir, Diff: "+{{REUSE_GUIDE}}"})
+	if err != nil {
+		t.Fatalf("BuildReviewPrompt error: %v", err)
+	}
+	if want := "GUIDE: use, widen, split or keep apart\nDIFF: +{{REUSE_GUIDE}}"; got != want {
+		t.Errorf("prompt = %q, want %q", got, want)
 	}
 }
 

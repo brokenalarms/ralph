@@ -30,10 +30,37 @@ type Vars struct {
 	TaskBackend    TaskBackend
 }
 
+// reuseGuidePlaceholder marks where a template takes in reuse-guide.md, the one
+// statement of how to judge existing code that comes close.
+const reuseGuidePlaceholder = "{{REUSE_GUIDE}}"
+
+// WithReuseGuide returns text with the reuse guide in place of its
+// placeholder, so the agents that write code and the verifier that reviews it
+// work from the same words. Text without the placeholder is returned as it is.
+func WithReuseGuide(promptsDir, text string) (string, error) {
+	if !strings.Contains(text, reuseGuidePlaceholder) {
+		return text, nil
+	}
+	guide, err := readTemplate(promptsDir, "reuse-guide.md")
+	if err != nil {
+		return "", err
+	}
+	return strings.ReplaceAll(text, reuseGuidePlaceholder, strings.TrimSpace(guide)), nil
+}
+
+// readSharedStandards returns shared.md with the reuse guide filled in.
+func readSharedStandards(promptsDir string) (string, error) {
+	shared, err := readTemplate(promptsDir, "shared.md")
+	if err != nil {
+		return "", err
+	}
+	return WithReuseGuide(promptsDir, shared)
+}
+
 // BuildPrompt assembles the execution prompt from template files and
 // substitutes all {{VARIABLE}} placeholders. Matches ralph.sh build_prompt.
 func BuildPrompt(v Vars) (string, error) {
-	shared, err := readTemplate(v.PromptsDir, "shared.md")
+	shared, err := readSharedStandards(v.PromptsDir)
 	if err != nil {
 		return "", err
 	}
@@ -135,7 +162,7 @@ type ReviewPromptInput struct {
 // session, combining the shared quality standards with the code style guide,
 // post-mortem reflection analysis, and shared bead creation guidance.
 func BuildReviewPrompt(in ReviewPromptInput) (string, error) {
-	shared, err := readTemplate(in.PromptsDir, "shared.md")
+	shared, err := readSharedStandards(in.PromptsDir)
 	if err != nil {
 		return "", err
 	}

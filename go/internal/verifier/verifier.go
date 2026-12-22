@@ -104,13 +104,16 @@ type Querier interface {
 }
 
 // verdictSchema is the --json-schema every LLM verification query is given.
-const verdictSchema = `{"type":"object","properties":{"verdict":{"type":"string","enum":["approve","reject"]},"reason":{"type":"string"}},"required":["verdict","reason"],"additionalProperties":false}`
+const verdictSchema = `{"type":"object","properties":{"verdict":{"type":"string","enum":["approve","revise","reject"]},"reason":{"type":"string"}},"required":["verdict","reason"],"additionalProperties":false}`
 
 type verdictKind string
 
 const (
 	verdictApprove verdictKind = "approve"
 	verdictReject  verdictKind = "reject"
+	// verdictRevise is a judgement call on reuse. It sends the work back once
+	// and never blocks it after that.
+	verdictRevise verdictKind = "revise"
 )
 
 type verdict struct {
@@ -118,17 +121,28 @@ type verdict struct {
 	Reason  string      `json:"reason"`
 }
 
-// decodeVerdict maps the verifier's structured output onto a Result. ok is
+// decodeVerdict maps the verifier's structured output onto a Result. A revise
+// verdict fails the first attempt, so the agent sees the suggestion, and passes
+// any later one, because the agent has then had its say. ok is
 // false when the output does not decode or names an unknown verdict.
-func decodeVerdict(raw json.RawMessage) (verify.Result, bool) {
-	var v verdict
-	if err := json.Unmarshal(raw, &v); err != nil {
+func (v *Verifier) decodeVerdict(raw json.RawMessage, attempt int) (verify.Result, bool) {
+	var answer verdict
+	if err := json.Unmarshal(raw, &answer); err != nil {
 		return verify.Result{}, false
 	}
-	reason := strings.TrimSpace(v.Reason)
-	switch v.Verdict {
+	reason := strings.TrimSpace(answer.Reason)
+	switch answer.Verdict {
 	case verdictApprove:
 		return verify.Result{Passed: true, Reason: "LLM verified: " + reason}, true
+	case verdictRevise:
+		if attempt > 1 {
+			return verify.Result{Passed: true, Reason: "LLM verified, reuse suggestion left open: " + reason}, true
+		}
+		return verify.Result{
+			Passed:  false,
+			Reason:  "LLM verification suggests a change: " + reason,
+			Details: reason + "\n\n" + v.statusFragment("status-verify-revise.md"),
+		}, true
 	case verdictReject:
 		return verify.Result{Passed: false, Reason: "LLM verification rejected: " + reason, Details: reason}, true
 	default:
@@ -431,14 +445,14 @@ func (v *Verifier) LLMVerify(opts LLMVerifyOpts) (verify.Result, string) {
 		return v.inconclusive(model, "query failed: "+err.Error()), model
 	}
 
-	result, ok := decodeVerdict(raw)
+	result, ok := v.decodeVerdict(raw, opts.Attempt)
 	if !ok {
 		return v.inconclusive(model, "verdict did not decode: "+string(raw)), model
 	}
 	if result.Passed {
 		v.logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Success, Model: model}, "%s", result.Reason)
 	} else {
-		v.logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Error, Model: model}, "LLM verification rejected: %s", result.Details)
+		v.logger.Emit(logging.Opts{Domain: logging.LLM, Level: logging.Error, Model: model}, "%s", result.Reason)
 	}
 
 	return result, model

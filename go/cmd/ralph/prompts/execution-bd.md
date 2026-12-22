@@ -26,7 +26,7 @@ highlighted banner:
 ```
 ISSUE: <what is wrong and why>
 FIX: <what you will do to fix it>
-REUSE: <what you searched for, and the existing code you will use or extend; or "nothing fits">
+REUSE: <the closest existing code, and whether you will use it, make it generic, pull out a shared part or keep apart, and why>
 ```
 Include this in your reflection as well, before the learnings section.
 
