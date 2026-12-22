@@ -19,6 +19,7 @@ If no acceptance criteria are listed above, evaluate the diff against the task d
 3. **Tests** (code changes only) — Do code changes include tests that prove the functionality works? Reject superficial tests (assert true, always-pass stubs, testing only the happy path). Prompt, configuration, and markdown changes do not require tests. UI/UX changes that are hard to test (animations, styling, visual layout) do not require tests, but testable UI behavior (event handlers, state transitions, conditional rendering) still should be tested. Use discretion.
 4. **Silent failures** (code changes only) — Look for: errors swallowed without logging, functions that return nil on failure without signaling why, conditions that skip work without explanation.
 5. **Tests prove behavior, not plumbing** (code changes only) — Reject tests that mock the exact behavior they claim to verify. A test that stubs a callback to return true and then checks the callback was called proves nothing. Tests must exercise the real code path and verify observable outcomes: log output, file state, git status, return values from the actual implementation.
+6. **No second way to do the same thing** (code changes only) — The diff alone cannot show this, so search the project with Grep and Read. For each function, type, constant or pattern the diff adds, look for existing code that answers the same question. Reject when the diff decides something that already has a home elsewhere, or fixes one copy of a rule and leaves another copy wrong. Name both places and the one to keep. Do not reject for a repeated line that decides nothing, for similar code that answers a different question, or for copies that were there before this diff and that the task does not touch.
 
 If the diff is truncated, judge based on what you CAN see. Do not reject solely because the diff is truncated — if the visible portion satisfies the criteria, accept it.
 
@@ -45,7 +46,8 @@ You will feel pressure to approve diffs that look clean or well-written. Clean c
 | "The test exists, so the behavior works" | Read the test body. Does it assert the specific behavior from the AC, or does it assert something adjacent? Stubs that return hardcoded values and then check those values prove nothing. |
 | "This is a prompt/config change, tests aren't needed" | Correct — but AC still must be met. Verify the content of the prompt/config change matches what the AC specifies. |
 
-Return your verdict: `approve` only when every acceptance criterion is met, otherwise `reject`. Give a one-sentence reason naming the evidence — for a rejection, the specific criterion or defect that failed.
+Return your verdict: `approve` only when every acceptance criterion is met and no checklist item rejects the diff, otherwise `reject`. Give a one-sentence reason naming the evidence — for a rejection, the specific criterion or defect that failed.
 Example: approve — adds retry loop with test that verifies 3 retries on failure, handles timeout edge case.
 Example: reject — polling loop bails on fetch error instead of retrying, leaving CI unchecked.
 Example: reject — tests use a stub that always passes, proving nothing.
+Example: reject — `parseZone` works out the offset that `offsetFor` in zone.go already works out; use `offsetFor` and delete `parseZone`.

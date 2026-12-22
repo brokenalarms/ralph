@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -28,6 +29,7 @@ type stubQuerier struct {
 	calls      int
 	lastPrompt string
 	lastSchema string
+	lastTools  []string
 }
 
 func newStubQuerier(responses ...string) *stubQuerier {
@@ -41,6 +43,7 @@ func newFailingQuerier(err error) *stubQuerier {
 func (s *stubQuerier) Query(_ context.Context, cfg claude.QueryConfig) (json.RawMessage, error) {
 	s.lastPrompt = cfg.Prompt
 	s.lastSchema = cfg.Schema
+	s.lastTools = cfg.AllowedTools
 	idx := s.calls
 	s.calls++
 	if idx < len(s.errs) && s.errs[idx] != nil {
@@ -190,6 +193,27 @@ func TestVerifier_LLMVerify_MapsVerdicts(t *testing.T) {
 	}
 	if rejected.Details != "missing tests" {
 		t.Errorf("reject Details = %q, want reviewer reason", rejected.Details)
+	}
+}
+
+// Both kinds of LLM verification can search the project. A diff review needs it
+// to notice that the diff repeats code that already exists, which the diff
+// alone cannot show; a no-code-needed check needs it to confirm the claim.
+func TestVerifier_LLMVerify_CanSearchTheProject(t *testing.T) {
+	cases := map[string]LLMVerifyOpts{
+		"diff review":    {Ctx: context.Background(), Diff: "+ some diff"},
+		"no code needed": {Ctx: context.Background(), NoCodeNeeded: true},
+	}
+	for name, opts := range cases {
+		t.Run(name, func(t *testing.T) {
+			q := newStubQuerier()
+			newTestVerifierWithPrompts(t, reviewPromptsDir(t), q).LLMVerify(opts)
+			for _, tool := range []string{"Read", "Grep", "Glob"} {
+				if !slices.Contains(q.lastTools, tool) {
+					t.Errorf("query tools = %v, want %s among them", q.lastTools, tool)
+				}
+			}
+		})
 	}
 }
 

@@ -352,6 +352,10 @@ type LLMVerifyOpts struct {
 	TestOutcome verify.TestOutcome
 }
 
+// searchTools lets every LLM verification read the codebase: to confirm a
+// no-code-needed claim, and to find existing code that a diff repeats.
+var searchTools = []string{"Read", "Grep", "Glob"}
+
 var testOutcomeFragments = map[verify.TestOutcome]string{
 	verify.TestsPassed:           "status-verify-tests-passed.md",
 	verify.TestsFailed:           "status-verify-tests-failed.md",
@@ -388,11 +392,9 @@ func (v *Verifier) LLMVerify(opts LLMVerifyOpts) (verify.Result, string) {
 	}
 
 	var prompt string
-	var allowedTools []string
 	if opts.NoCodeNeeded {
-		// Agent claimed no code changes needed. Spawn a tool-using
-		// verifier that can read the codebase to confirm the acceptance
-		// criteria are already met.
+		// Agent claimed no code changes needed. The verifier reads the
+		// codebase to confirm the acceptance criteria are already met.
 		prompt = v.loadVerifyPrompt("verify-no-code-needed.md", map[string]string{
 			"{{TASK_TITLE}}":          opts.Title,
 			"{{TASK_DESCRIPTION}}":    opts.Description,
@@ -400,7 +402,6 @@ func (v *Verifier) LLMVerify(opts LLMVerifyOpts) (verify.Result, string) {
 			"{{AGENT_SUMMARY}}":       opts.AgentSummary,
 			"{{TEST_OUTCOME}}":        v.testOutcomeFragment(opts.TestOutcome),
 		})
-		allowedTools = []string{"Read", "Grep", "Glob"}
 		v.logger.Emit(logging.Opts{Domain: logging.LLM, Model: model}, "Verifying no-code-needed claim...")
 	} else {
 		var buildErr error
@@ -424,7 +425,7 @@ func (v *Verifier) LLMVerify(opts LLMVerifyOpts) (verify.Result, string) {
 		Prompt:       prompt,
 		Model:        model,
 		Schema:       verdictSchema,
-		AllowedTools: allowedTools,
+		AllowedTools: searchTools,
 	})
 	if err != nil {
 		return v.inconclusive(model, "query failed: "+err.Error()), model

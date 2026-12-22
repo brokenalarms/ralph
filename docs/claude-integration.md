@@ -54,7 +54,8 @@ Do not "modernize" these away without a reason recorded here.
 - **Git, PR, CI and stack-merge pipeline.** Ralph's core value; agents never
   push or merge.
 - **Independent LLM verifier.** A separate process judging the diff against
-  the acceptance criteria. The working agent does not grade itself.
+  the acceptance criteria, and searching the project for existing code the
+  diff repeats. The working agent does not grade itself.
 - **Cold fix agent on later fix attempts.** The first fix attempt resumes the
   agent that wrote the code; later attempts get an independent second look.
 - **Hermetic agent context.** `--setting-sources project`, all hooks
