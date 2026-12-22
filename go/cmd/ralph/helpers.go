@@ -147,3 +147,12 @@ func clearSignalFiles(ralphDir string) {
 		os.Remove(filepath.Join(ralphDir, f))
 	}
 }
+
+// requireJQ reports an error when jq is not on PATH: guard-edit.sh parses the
+// hook payload with it, so a task session without jq would run unguarded.
+func requireJQ() error {
+	if _, err := exec.LookPath("jq"); err != nil {
+		return fmt.Errorf("ralph task requires jq on PATH for its main-checkout edit guard: %w", err)
+	}
+	return nil
+}

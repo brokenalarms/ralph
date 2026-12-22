@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -61,13 +60,4 @@ func writeTaskGuardSettings(workDir, projectDir, scriptsDir string) error {
 // is escaped using the '\” idiom.
 func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
-}
-
-// requireJQ reports an error when jq is not on PATH: guard-edit.sh parses the
-// hook payload with it, so a task session without jq would run unguarded.
-func requireJQ() error {
-	if _, err := exec.LookPath("jq"); err != nil {
-		return fmt.Errorf("ralph task requires jq on PATH for its main-checkout edit guard: %w", err)
-	}
-	return nil
 }

@@ -54,7 +54,8 @@ Do not "modernize" these away without a reason recorded here.
 - **Git, PR, CI and stack-merge pipeline.** Ralph's core value; agents never
   push or merge.
 - **Independent LLM verifier.** A separate process judging the diff against
-  the acceptance criteria. The working agent does not grade itself.
+  the acceptance criteria, and searching the project for existing code the
+  diff repeats. The working agent does not grade itself.
 - **Cold fix agent on later fix attempts.** The first fix attempt resumes the
   agent that wrote the code; later attempts get an independent second look.
 - **Hermetic agent context.** `--setting-sources project`, all hooks
@@ -86,6 +87,9 @@ Nothing is left open; each decision below is implemented by the bead named.
   iteration; a sonnet/opus first pass made every verification slower.
   Escalation gives a stronger second opinion when haiku rejects. Overridable
   in `.ralph/config.toml`. — ralph-tfnk
+- **The verifier refuses a clear copy and only suggests on reuse.** Whether to
+  make a function generic, split it or keep two apart is a judgement, so the
+  `revise` verdict sends the work back once and then lets it pass.
 - **Bead sizing no longer rests on context compaction.** With a
   1,000,000-token window, overflow is rarely the limit. Every bead pays a
   fixed cost (cold agent context, verifier pass, PR, CI, merge), so edits to

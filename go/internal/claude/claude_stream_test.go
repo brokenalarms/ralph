@@ -291,6 +291,19 @@ func TestParseDiagnosis_Fix(t *testing.T) {
 	}
 }
 
+// Verifies that REUSE: lines get the same banner as ISSUE: and FIX:, so the
+// user can see in the stream what the agent searched for before writing code.
+func TestFormatStreamOutput_ReuseBanner(t *testing.T) {
+	lines := FormatStreamOutput("REUSE: offsetFor in zone.go")
+	if len(lines) != 2 {
+		t.Fatalf("expected a banner and the content, got %d lines: %q", len(lines), lines)
+	}
+	banner := ansiRe.ReplaceAllString(lines[0], "")
+	if !strings.Contains(banner, "═ REUSE ═") {
+		t.Errorf("first line should be the REUSE banner, got: %q", banner)
+	}
+}
+
 // Verifies that ordinary lines are not treated as diagnosis.
 func TestParseDiagnosis_NormalLine(t *testing.T) {
 	_, _, ok := parseDiagnosis("Reading file /tmp/foo.go")
@@ -301,7 +314,7 @@ func TestParseDiagnosis_NormalLine(t *testing.T) {
 
 // Verifies that partial matches like "ISSUES:" or "FIXED:" are not detected.
 func TestParseDiagnosis_NoFalsePositives(t *testing.T) {
-	for _, line := range []string{"ISSUES: plural", "FIXED: past tense", "issue: lowercase"} {
+	for _, line := range []string{"ISSUES: plural", "FIXED: past tense", "REUSED: past tense", "issue: lowercase"} {
 		if _, _, ok := parseDiagnosis(line); ok {
 			t.Errorf("parseDiagnosis should not match %q", line)
 		}
