@@ -15,6 +15,37 @@ import (
 	"github.com/brokenalarms/ralph/internal/logging"
 )
 
+// agentArgs is the claude command line for one agent run.
+func agentArgs(cfg RunConfig) []string {
+	args := []string{
+		"--print", "--verbose",
+		"--output-format", "stream-json",
+		"--permission-mode", "bypassPermissions",
+		// Hermetic context: load only repo-committed project settings/CLAUDE.md,
+		// never the user-global ~/.claude config. Combined with the
+		// CLAUDE_CODE_DISABLE_AUTO_MEMORY env in buildAgentEnv, the agent sees
+		// only the orchestrator's prompt + project repo context.
+		"--setting-sources", "project",
+		"--settings", DisableAllHooksSettings,
+		"--add-dir", cfg.WorkDir,
+		"--add-dir", cfg.RalphDir,
+		"--allowedTools", strings.Join(IterationAllowedTools, ","),
+		"--disallowedTools", strings.Join(IterationDisallowedTools, ","),
+		"--json-schema", cfg.completionSchema(),
+	}
+	if cfg.Model != "" {
+		args = append(args, "--model", cfg.Model)
+	}
+	if cfg.Effort != "" {
+		args = append(args, "--effort", cfg.Effort)
+	}
+	args = append(args, SpendArgs(cfg.MaxBudgetUSD, cfg.FallbackModel)...)
+	if cfg.ResumeSessionID != "" {
+		args = append(args, "--resume", cfg.ResumeSessionID)
+	}
+	return append(args, "-p", cfg.Prompt)
+}
+
 // Run spawns a Claude process and returns when it exits, delivers its
 // structured completion, or is killed (idle, wall-clock, rate limit,
 // compaction, user feedback). Completion is read from the agent's structured
@@ -53,34 +84,7 @@ func (r *Runner) Run(cfg RunConfig) (Result, error) {
 	if r.CmdFactory != nil {
 		cmd = r.CmdFactory(cfg, rawLog)
 	} else {
-		args := []string{
-			"--print", "--verbose",
-			"--output-format", "stream-json",
-			"--permission-mode", "bypassPermissions",
-			// Hermetic context: load only repo-committed project settings/CLAUDE.md,
-			// never the user-global ~/.claude config. Combined with the
-			// CLAUDE_CODE_DISABLE_AUTO_MEMORY env in buildAgentEnv, the agent sees
-			// only the orchestrator's prompt + project repo context.
-			"--setting-sources", "project",
-			"--settings", DisableAllHooksSettings,
-			"--add-dir", cfg.WorkDir,
-			"--add-dir", cfg.RalphDir,
-			"--allowedTools", strings.Join(IterationAllowedTools, ","),
-			"--disallowedTools", strings.Join(IterationDisallowedTools, ","),
-			"--json-schema", CompletionSchema,
-		}
-		if cfg.Model != "" {
-			args = append(args, "--model", cfg.Model)
-		}
-		if cfg.Effort != "" {
-			args = append(args, "--effort", cfg.Effort)
-		}
-		args = append(args, SpendArgs(cfg.MaxBudgetUSD, cfg.FallbackModel)...)
-		if cfg.ResumeSessionID != "" {
-			args = append(args, "--resume", cfg.ResumeSessionID)
-		}
-		args = append(args, "-p", cfg.Prompt)
-		cmd = exec.Command("claude", args...)
+		cmd = exec.Command("claude", agentArgs(cfg)...)
 		cmd.Dir = cfg.WorkDir
 		cmd.Env = buildAgentEnv(cfg.WorkDir)
 		cmd.Stdin = nil

@@ -263,6 +263,8 @@ type EnsurePROpts struct {
 	Summary     string
 	BaseBranch  string
 	Logger      Log
+
+	simulator *simulatorSection
 }
 
 // CreatePR ensures a PR exists for the given branch. If one is already open,
@@ -278,7 +280,7 @@ func CreatePR(ctx context.Context, gh gitHub, workDir, branch, remoteURL string,
 
 	nwo := NWOFromRemote(remoteURL)
 	title := prTitle(opts.TaskID, opts.TaskDesc, branch)
-	body := formatPRBody(opts.Description, opts.Acceptance, opts.Summary)
+	body := formatPRBody(opts.Description, opts.Acceptance, opts.Summary, opts.simulator)
 
 	// Existing PR — update and return.
 	prNumber, _ := gh.FindOpenPR(ctx, branch, remoteURL)
@@ -377,6 +379,11 @@ type ShipOpts struct {
 	Description string
 	Acceptance  string
 	Summary     string
+
+	// Simulator is what the agent reported seeing in the iOS Simulator; nil
+	// for a project without one. Its screenshots are pushed to origin and
+	// shown in the PR body.
+	Simulator *SimulatorEvidence
 
 	BaseBranch string
 
@@ -482,6 +489,7 @@ type shipHooks interface {
 	CommitAll(message string)
 	BranchHasUnmergedWork(branch string) bool
 	PushedBranchNetEmpty() bool
+	publishEvidence(ctx context.Context, dir string, files []string) error
 }
 
 // shipInfra holds the infrastructure shipPR needs. Separated from ShipOpts
@@ -532,6 +540,10 @@ func shipPR(ctx context.Context, gh gitHub, workDir, branch, remoteURL string, o
 		return ShipResult{PushedBranch: pushedBranch, NoNetChange: true}, nil
 	}
 
+	// The screenshots go up before the PR so its body can show them from the
+	// moment it exists.
+	simulator := publishSimulatorEvidence(ctx, remoteURL, opts, infra)
+
 	baseBranch := opts.BaseBranch
 	prNumber, err := CreatePR(ctx, gh, workDir, branch, remoteURL, EnsurePROpts{
 		TaskID:      opts.TaskID,
@@ -541,6 +553,7 @@ func shipPR(ctx context.Context, gh gitHub, workDir, branch, remoteURL string, o
 		Summary:     opts.Summary,
 		BaseBranch:  baseBranch,
 		Logger:      infra.logger,
+		simulator:   simulator,
 	})
 	if err != nil {
 		return ShipResult{PRNumber: prNumber, PushedBranch: pushedBranch}, err

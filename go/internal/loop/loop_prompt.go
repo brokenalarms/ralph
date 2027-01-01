@@ -60,7 +60,7 @@ func (l *Loop) buildPrompt(taskPrompt, attemptHistory, testStatus string) (strin
 		TestStatus:     testStatus,
 		TasksContext:   tasksContext,
 		TaskBackend:    prompt.BackendBD,
-		Simulator:      l.cfg.Simulator,
+		Simulator:      l.promptSimulator(),
 	})
 	if err != nil {
 		return "", err

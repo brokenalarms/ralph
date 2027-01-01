@@ -112,7 +112,7 @@ func TestDoShip_ReturnsShipOutcomeStruct(t *testing.T) {
 		pushedBranch: "ralph/ralph-shipout",
 	})
 
-	out := fs.loop.doShip(context.Background(), "ralph-shipout", "Add feature", "did the thing", "", dir)
+	out := fs.loop.doShip(context.Background(), "ralph-shipout", "Add feature", "did the thing", nil, "", dir)
 
 	if out.prNumber != 7 {
 		t.Errorf("prNumber = %d, want 7", out.prNumber)

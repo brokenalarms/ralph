@@ -3,6 +3,8 @@ package git
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sync"
 	"time"
 )
@@ -481,6 +483,8 @@ type StubInspector interface {
 	GetMergeStackTopPR() string
 	GetBranchForTaskStackParents() []string
 	GetTagTaskEndTasks() []string
+	GetShippedSimulatorEvidence() *SimulatorEvidence
+	GetPublishedScreenshots() map[string][]byte
 }
 
 // stubRepo is an unexported fake of Ops. Tests receive it only through the
@@ -512,7 +516,19 @@ type stubRepo struct {
 	mergeStackTopPR                string
 	branchForTaskStackParents      []string
 	tagTaskEndTasks                []string
+	shippedSimulatorEvidence       *SimulatorEvidence
+	publishedScreenshots           map[string][]byte
 }
+
+// GetShippedSimulatorEvidence returns the simulator evidence the last
+// push-and-PR Ship call carried, or nil when it carried none.
+func (s *stubRepo) GetShippedSimulatorEvidence() *SimulatorEvidence {
+	return s.shippedSimulatorEvidence
+}
+
+// GetPublishedScreenshots returns the screenshots Ship published, keyed
+// "<task id>/<file name>", with each file's content as it was when Ship ran.
+func (s *stubRepo) GetPublishedScreenshots() map[string][]byte { return s.publishedScreenshots }
 
 // GetBranchForTaskCalls returns the number of times BranchForTask has been
 // called. Used by tests to assert that evolve fired before branch setup.
@@ -824,7 +840,23 @@ func (s *stubRepo) Push(_ context.Context) error           { return s.cfg.PushEr
 
 // Ship returns the prescribed outcome. Tests that want observable post-Ship
 // state (e.g. a findable PR) configure cfg.GitHub.PRs accordingly.
+//
+// Like the real push-and-PR phase, it publishes the screenshots of any
+// simulator evidence by reading them from disk at the moment it runs.
 func (s *stubRepo) Ship(_ context.Context, opts ShipOpts) (ShipResult, error) {
+	if opts.PRNumber == 0 && opts.Simulator != nil {
+		s.shippedSimulatorEvidence = opts.Simulator
+		for _, sighting := range opts.Simulator.Seen {
+			data, err := os.ReadFile(sighting.Screenshot)
+			if err != nil {
+				continue
+			}
+			if s.publishedScreenshots == nil {
+				s.publishedScreenshots = make(map[string][]byte)
+			}
+			s.publishedScreenshots[opts.TaskID+"/"+filepath.Base(sighting.Screenshot)] = data
+		}
+	}
 	if opts.AutoMerge && s.cfg.ShipMergeErr != nil {
 		return s.cfg.Ship, s.cfg.ShipMergeErr
 	}

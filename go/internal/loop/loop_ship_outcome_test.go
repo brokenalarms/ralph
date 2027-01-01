@@ -53,7 +53,7 @@ func TestDoShip_MergeError_PopulatesShipErr(t *testing.T) {
 		VerifyHook:  passingVerifyHook(),
 	})
 
-	out := l.doShip(context.Background(), "ralph-mergeerr", "Task whose merge errors", "did the thing", "", dir)
+	out := l.doShip(context.Background(), "ralph-mergeerr", "Task whose merge errors", "did the thing", nil, "", dir)
 
 	if !errors.Is(out.shipErr, mergeErr) {
 		t.Errorf("shipErr = %v, want the merge error %v", out.shipErr, mergeErr)
