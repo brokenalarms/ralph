@@ -453,3 +453,35 @@ func TestBuildPrompt_SimulatorSectionIncludedAndSubstituted(t *testing.T) {
 		}
 	}
 }
+
+// Proves: the task manager of a project with no simulator gets its prompt
+// without the simulator section. The section's template is absent from this
+// prompts directory, so a build that read it would fail here.
+func TestBuildTaskManagerPrompt_NoSimulatorNeverReadsSimulatorTemplate(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"task-manager.md", "bead-creation.md"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(name), 0o644); err != nil {
+			t.Fatalf("writing %s: %v", name, err)
+		}
+	}
+
+	if _, err := BuildTaskManagerPrompt(TaskManagerPromptInput{PromptsDir: dir, ProjectDir: "/proj", WorkDir: "/proj/.ralph/worktrees/session", RalphDir: "/proj/.ralph"}); err != nil {
+		t.Fatalf("BuildTaskManagerPrompt without a simulator: %v", err)
+	}
+}
+
+// Proves: on an iOS project the task manager is told that loop agents already
+// have a simulator. Seen on racktime's first run without it: the task manager
+// planned to write a simulator check into every bead, then had to search
+// ralph's own docs to learn the loop already provides one.
+func TestBuildTaskManagerPrompt_SimulatorSectionIncludedAndSubstituted(t *testing.T) {
+	dir := promptsDir(t)
+
+	result, err := BuildTaskManagerPrompt(TaskManagerPromptInput{PromptsDir: dir, ProjectDir: "/proj", WorkDir: "/proj/.ralph/worktrees/session", RalphDir: "/proj/.ralph", IOSSimulator: true})
+	if err != nil {
+		t.Fatalf("BuildTaskManagerPrompt: %v", err)
+	}
+
+	assertIncludesFragment(t, result, dir, taskManagerSimulatorTemplate)
+	assertNoPlaceholdersFrom(t, result, dir, taskManagerSimulatorTemplate)
+}

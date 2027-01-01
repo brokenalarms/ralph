@@ -140,7 +140,12 @@ type TaskManagerPromptInput struct {
 	WorkDir        string
 	RalphDir       string
 	StartupContext string
+	// IOSSimulator says the project switched on the loop's iOS Simulator
+	// support, so the task manager is told what every loop agent already has.
+	IOSSimulator bool
 }
+
+const taskManagerSimulatorTemplate = "task-manager-ios-simulator.md"
 
 // BuildTaskManagerPrompt assembles the system prompt for the interactive
 // task manager pane, substituting project, worktree, and ralph directory
@@ -149,6 +154,13 @@ func BuildTaskManagerPrompt(in TaskManagerPromptInput) (string, error) {
 	tmpl, err := readTemplate(in.PromptsDir, "task-manager.md")
 	if err != nil {
 		return "", err
+	}
+	if in.IOSSimulator {
+		simulator, err := readTemplate(in.PromptsDir, taskManagerSimulatorTemplate)
+		if err != nil {
+			return "", err
+		}
+		tmpl += "\n" + simulator
 	}
 	beadCreation, err := readTemplate(in.PromptsDir, "bead-creation.md")
 	if err != nil {
