@@ -28,6 +28,44 @@ type Vars struct {
 	TestStatus     string
 	TasksContext   string
 	TaskBackend    TaskBackend
+	Simulator      Simulator
+}
+
+// Simulator is the iOS Simulator the loop started for this project. The zero
+// value means the project has none, and the prompt then says nothing about
+// simulators.
+type Simulator struct {
+	Name     string
+	UDID     string
+	BundleID string
+	// RalphBin is the path of the running ralph binary, whose `sim`
+	// subcommand is how the agent drives the simulator.
+	RalphBin string
+	// ScreenshotDir is where the agent saves the screenshots its simulator
+	// report cites; ralph files them on the pull request and empties it.
+	ScreenshotDir string
+}
+
+const simulatorTemplate = "ios-simulator.md"
+
+// simulatorInstructions returns the simulator section, or "" for a project
+// with no simulator, without reading the template.
+func simulatorInstructions(v Vars) (string, error) {
+	if v.Simulator.UDID == "" {
+		return "", nil
+	}
+	tmpl, err := readTemplate(v.PromptsDir, simulatorTemplate)
+	if err != nil {
+		return "", err
+	}
+	r := strings.NewReplacer(
+		"{{SIMULATOR_NAME}}", v.Simulator.Name,
+		"{{SIMULATOR_UDID}}", v.Simulator.UDID,
+		"{{IOS_BUNDLE_ID}}", v.Simulator.BundleID,
+		"{{RALPH_BIN}}", v.Simulator.RalphBin,
+		"{{SCREENSHOT_DIR}}", v.Simulator.ScreenshotDir,
+	)
+	return "\n" + r.Replace(tmpl), nil
 }
 
 // reuseGuidePlaceholder marks where a template takes in reuse-guide.md, the one
@@ -81,7 +119,12 @@ func BuildPrompt(v Vars) (string, error) {
 		return "", err
 	}
 
-	result := shared + "\n" + internal + "\n" + reflection + "\n" + signal + "\n" + feedback
+	simulator, err := simulatorInstructions(v)
+	if err != nil {
+		return "", err
+	}
+
+	result := shared + "\n" + internal + simulator + "\n" + reflection + "\n" + signal + "\n" + feedback
 
 	taskInstructions, err := executionInstructions(v)
 	if err != nil {
@@ -128,7 +171,12 @@ type TaskManagerPromptInput struct {
 	WorkDir        string
 	RalphDir       string
 	StartupContext string
+	// IOSSimulator says the project switched on the loop's iOS Simulator
+	// support, so the task manager is told what every loop agent already has.
+	IOSSimulator bool
 }
+
+const taskManagerSimulatorTemplate = "task-manager-ios-simulator.md"
 
 // BuildTaskManagerPrompt assembles the system prompt for the interactive
 // task manager pane, substituting project, worktree, and ralph directory
@@ -137,6 +185,13 @@ func BuildTaskManagerPrompt(in TaskManagerPromptInput) (string, error) {
 	tmpl, err := readTemplate(in.PromptsDir, "task-manager.md")
 	if err != nil {
 		return "", err
+	}
+	if in.IOSSimulator {
+		simulator, err := readTemplate(in.PromptsDir, taskManagerSimulatorTemplate)
+		if err != nil {
+			return "", err
+		}
+		tmpl += "\n" + simulator
 	}
 	beadCreation, err := readTemplate(in.PromptsDir, "bead-creation.md")
 	if err != nil {

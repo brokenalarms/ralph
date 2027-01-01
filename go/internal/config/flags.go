@@ -368,6 +368,42 @@ var Flags = []FlagDef{
 		Read: func(cfg *Config) string { return cfg.Verify },
 	},
 	{
+		ConfigKey: "ios_simulator_device",
+		Kind:      KindString,
+		Apply: func(cfg *Config, val string) error {
+			cfg.IOSSimulatorDevice = val
+			return nil
+		},
+		Read: func(cfg *Config) string { return cfg.IOSSimulatorDevice },
+	},
+	{
+		ConfigKey: "ios_bundle_id",
+		Kind:      KindString,
+		Apply: func(cfg *Config, val string) error {
+			cfg.IOSBundleID = val
+			return nil
+		},
+		Read: func(cfg *Config) string { return cfg.IOSBundleID },
+	},
+	{
+		ConfigKey: "ios_build",
+		Kind:      KindString,
+		Apply: func(cfg *Config, val string) error {
+			cfg.IOSBuild = val
+			return nil
+		},
+		Read: func(cfg *Config) string { return cfg.IOSBuild },
+	},
+	{
+		ConfigKey: "ios_app_path",
+		Kind:      KindString,
+		Apply: func(cfg *Config, val string) error {
+			cfg.IOSAppPath = val
+			return nil
+		},
+		Read: func(cfg *Config) string { return cfg.IOSAppPath },
+	},
+	{
 		Long:      "--notify",
 		Help:      "Send macOS notification on each task completion",
 		ConfigKey: "notify",

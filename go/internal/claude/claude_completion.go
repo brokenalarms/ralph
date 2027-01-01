@@ -24,6 +24,30 @@ const (
 // Outcome values and a summary.
 const CompletionSchema = `{"type":"object","properties":{"outcome":{"type":"string","enum":["changed","no_code_needed"]},"summary":{"type":"string"}},"required":["outcome","summary"],"additionalProperties":false}`
 
+// SimulatorCompletionSchema is CompletionSchema with a required simulator
+// report, given to the iteration agent of a project that has an iOS Simulator.
+const SimulatorCompletionSchema = `{"type":"object","properties":{"outcome":{"type":"string","enum":["changed","no_code_needed"]},"summary":{"type":"string"},"simulator":{"type":"object","properties":{"seen":{"type":"array","items":{"type":"object","properties":{"what":{"type":"string"},"screenshot":{"type":"string"}},"required":["what","screenshot"],"additionalProperties":false}},"tested_only":{"type":"array","items":{"type":"string"}},"untried":{"type":"array","items":{"type":"string"}}},"required":["seen","tested_only","untried"],"additionalProperties":false}},"required":["outcome","summary","simulator"],"additionalProperties":false}`
+
+// SimulatorReport is an agent's account of how far it checked its change in
+// the iOS Simulator.
+type SimulatorReport struct {
+	Seen       []SimulatorSighting `json:"seen"`
+	TestedOnly []string            `json:"tested_only"`
+	Untried    []string            `json:"untried"`
+}
+
+// SimulatorSighting is one change the agent watched happen in the simulator,
+// with the path of the screenshot it took at that moment.
+type SimulatorSighting struct {
+	What       string `json:"what"`
+	Screenshot string `json:"screenshot"`
+}
+
+// Empty reports whether the report says nothing at all.
+func (r *SimulatorReport) Empty() bool {
+	return r == nil || len(r.Seen)+len(r.TestedOnly)+len(r.Untried) == 0
+}
+
 // subtypeBudgetExhausted is the result-event subtype the CLI emits when a run
 // stops because it spent its --max-budget-usd cap.
 const subtypeBudgetExhausted = "error_max_budget_usd"
@@ -34,6 +58,8 @@ type Completion struct {
 	Outcome   Outcome
 	Summary   string
 	SessionID string
+	// Simulator is nil unless the run was given SimulatorCompletionSchema.
+	Simulator *SimulatorReport
 }
 
 // runEnd is the decoded result of an agent run: the Completion
@@ -56,8 +82,9 @@ type resultEvent struct {
 }
 
 type structuredReply struct {
-	Outcome Outcome `json:"outcome"`
-	Summary string  `json:"summary"`
+	Outcome   Outcome          `json:"outcome"`
+	Summary   string           `json:"summary"`
+	Simulator *SimulatorReport `json:"simulator"`
 }
 
 // decodeResultEvent decodes one raw-log line as a stream-json result event.
@@ -89,6 +116,7 @@ func (ev resultEvent) completion() (Completion, bool) {
 		Outcome:   ev.StructuredOutput.Outcome,
 		Summary:   strings.TrimSpace(ev.StructuredOutput.Summary),
 		SessionID: ev.SessionID,
+		Simulator: ev.StructuredOutput.Simulator,
 	}, true
 }
 
@@ -179,6 +207,7 @@ func (r *Runner) readCompletion(cfg RunConfig, runLogStart int64, result Result)
 	}
 	result.SessionID = c.SessionID
 	result.Summary = c.Summary
+	result.Simulator = c.Simulator
 	r.logCompletion(cfg, c.Outcome, c.Summary)
 
 	if c.Outcome == OutcomeNoCodeNeeded {

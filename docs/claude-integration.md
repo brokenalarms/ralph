@@ -66,6 +66,23 @@ Do not "modernize" these away without a reason recorded here.
 - **Idle and wall-clock watchdogs, rate-limit wait.** The spend cap and model
   fallback complement them; they do not replace detecting a hung process.
 - **`feedback` and `stop` files.** User commands, not agent signalling.
+- **The iOS Simulator, for projects that set the `ios_*` config keys.** The
+  Claude desktop app's simulator tools are not available to a headless run,
+  so ralph starts one simulator per project itself and agents drive it with
+  `ralph sim`, which wraps `xcrun simctl` and `idb`. The session reaches
+  every child process through the environment (`RALPH_SIMULATOR_UDID` and
+  the `RALPH_IOS_*` variables), and the instructions reach only the
+  iteration agent, through `prompts/ios-simulator.md`.
+- **The simulator report, on those same projects.** The iteration agent is
+  given a stricter `--json-schema` (`claude.SimulatorCompletionSchema`) whose
+  required `simulator` object lists what it watched in the simulator, each
+  with a screenshot, what it only tested, and what nobody tried. The CLI
+  enforces the shape; ralph checks the content, because a schema cannot say
+  that a screenshot file exists. An incomplete report resumes the iteration
+  session once with what is missing. The screenshots are pushed to the orphan
+  branch `ralph/evidence` and linked from the pull request, since GitHub has
+  no API for attaching an image to one, and the local copies are deleted.
+  Fix agents and other projects keep `claude.CompletionSchema`.
 
 ## Considered and declined
 

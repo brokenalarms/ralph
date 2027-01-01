@@ -15,6 +15,7 @@ import (
 	"github.com/brokenalarms/ralph/internal/config"
 	"github.com/brokenalarms/ralph/internal/git"
 	"github.com/brokenalarms/ralph/internal/logging"
+	"github.com/brokenalarms/ralph/internal/prompt"
 	"github.com/brokenalarms/ralph/internal/ratelimit"
 	"github.com/brokenalarms/ralph/internal/retry"
 	"github.com/brokenalarms/ralph/internal/state"
@@ -138,6 +139,14 @@ type Modules struct {
 	WaitHook      WaitHook      // nil → no-op
 	VerifyHook    VerifyHook    // nil → fallback to runSimpleVerifyCompletion
 	BinaryHasher  BinaryHasher  // nil → reads os.Executable() SHA-256
+	Simulator     AppSimulator  // nil → the project has no iOS Simulator
+}
+
+// AppSimulator is the project's started iOS Simulator, as far as the loop
+// needs it: every agent run begins with the project's app removed, so one
+// task's install and saved data never reach the next.
+type AppSimulator interface {
+	ResetApp(ctx context.Context) error
 }
 
 // Config holds all parameters needed by the execution loop. Pure data —
@@ -168,6 +177,10 @@ type Config struct {
 	VerifyModel           string // model for the first LLM verification attempt; defaults to haiku
 	VerifyEscalationModel string // model for subsequent LLM verification attempts; defaults to sonnet
 	FixModel              string // model for fix agents, from attempt 1; defaults to opus
+
+	// Simulator describes the started iOS Simulator to the agent's prompt;
+	// the zero value leaves simulators out of the prompt.
+	Simulator prompt.Simulator
 
 	// Attempt limits — overrides package defaults when set.
 	MaxPromptAttempts      int
@@ -290,6 +303,7 @@ type Loop struct {
 	waitHook                WaitHook
 	verifyHook              VerifyHook
 	binaryHasher            BinaryHasher
+	simulator               AppSimulator
 	startupBinaryHash       []byte
 	completedTasks          []CompletedTask
 	sessionSkippedIDs       map[string]bool // in-memory skip set for this session; no state.json persistence
@@ -359,6 +373,7 @@ func New(cfg Config, mods Modules) *Loop {
 		waitHook:      mods.WaitHook,
 		verifyHook:    mods.VerifyHook,
 		binaryHasher:  bh,
+		simulator:     mods.Simulator,
 	}
 	if mods.Connectivity != nil {
 		l.connectivity = mods.Connectivity
@@ -569,6 +584,19 @@ func (l *Loop) workingModelSource() string {
 	return l.cfg.WorkingModelSource
 }
 
+// resetSimulatorApp removes the project's app from the simulator ahead of an
+// agent run. A failed reset is logged and the run goes ahead: the agent
+// reinstalls the app over whatever is there, so a stale install costs it
+// clean saved data, which is not worth skipping the task for.
+func (l *Loop) resetSimulatorApp(ctx context.Context) {
+	if l.simulator == nil {
+		return
+	}
+	if err := l.simulator.ResetApp(ctx); err != nil {
+		l.logger.Emit(logging.Opts{Domain: logging.Loop, Level: logging.Warn}, "Simulator: could not remove the app before the agent run: %v", err)
+	}
+}
+
 func (l *Loop) runAgent(ctx context.Context, task taskContext, runIteration int) agentRunResult {
 	if ctx.Err() != nil {
 		return agentRunResult{action: actionDone}
@@ -586,6 +614,9 @@ func (l *Loop) runAgent(ctx context.Context, task taskContext, runIteration int)
 		l.analyzer.ResetForNewTask()
 	}
 
+	l.resetSimulatorApp(ctx)
+	l.resetSimulatorScreenshots()
+
 	prep, ok := l.prepareAndBuildPrompt(ctx, task.id, task.title)
 	if !ok {
 		l.releaseClaimForRetry(task.id)
@@ -599,8 +630,12 @@ func (l *Loop) runAgent(ctx context.Context, task taskContext, runIteration int)
 	if agentEffort != "" {
 		l.logger.Emit(logging.Opts{Domain: logging.LLM, Model: agentModel}, "Agent effort: %s (%s)", agentEffort, effortSource)
 	}
+	// Set only by a completion whose simulator report was accepted, so a
+	// report that was never checked cannot reach the pull request.
+	var simulatorReport *claude.SimulatorReport
 	runCfg := claude.RunConfig{
 		Ctx:          ctx,
+		Schema:       l.completionSchema(),
 		WorkDir:      prep.workDir,
 		RalphDir:     l.cfg.Dirs.RalphDir,
 		Prompt:       prep.fullPrompt,
@@ -616,6 +651,22 @@ func (l *Loop) runAgent(ctx context.Context, task taskContext, runIteration int)
 			// Stop the main runner's streaming before spawning fix-agent
 			// subprocesses inside runVerifyPipeline.
 			l.runner.StopStreaming()
+			// The report comes first: completing it can resume the agent, and
+			// what that session commits must be part of what is verified.
+			report, accepted, reportSkipReason := l.acceptSimulatorReport(ctx, simulatorReportInput{
+				completion: c,
+				workDir:    prep.workDir,
+				rawLogPath: prep.rawLogPath,
+				model:      agentModel,
+				effort:     agentEffort,
+			})
+			if !accepted {
+				if reportSkipReason != "" {
+					l.skipTask(task.id, tasks.SkipVerificationRejected, reportSkipReason)
+				}
+				return false
+			}
+			simulatorReport = report
 			// Capture HEAD before any subsequent git operations so the
 			// verify pipeline can assert this commit is still reachable.
 			signalTimeHead := l.git.HeadRev()
@@ -639,6 +690,7 @@ func (l *Loop) runAgent(ctx context.Context, task taskContext, runIteration int)
 		FeedbackFile: filepath.Join(l.cfg.Dirs.RalphDir, "feedback"),
 	}
 	result, runErr := l.runResumingInterruptedSession(runCfg)
+	result.Simulator = simulatorReport
 
 	runAction := l.handleRunResult(ctx, result, runErr, task.id, task.title, prep.headBefore, runIteration)
 	if runAction != actionProceed {
@@ -705,6 +757,10 @@ func (l *Loop) runResumingInterruptedSession(cold claude.RunConfig) (claude.Resu
 // (all tasks done, max iterations reached, or stopped). Returns an error
 // for unrecoverable failures.
 func (l *Loop) Run(ctx context.Context) error {
+	// A task that is skipped or interrupted never reaches Ship, which is what
+	// normally removes its screenshots.
+	defer l.discardSimulatorScreenshots()
+
 	if verify.DetectTestCommand(l.cfg.Verify, l.cfg.Dirs.ProjectDir) == nil {
 		l.logger.Emit(logging.Opts{Level: logging.Warn}, "No verify command found in %s — add npm script \"ralph:verify\" to package.json, a Make target ralph-verify to the Makefile, or verify = in .ralph/config.toml for test-based verification. Continuing with LLM verification only.", l.cfg.Dirs.ProjectDir)
 	}
@@ -1008,13 +1064,14 @@ func (l *Loop) callShip(ctx context.Context, opts git.ShipOpts) (git.ShipResult,
 // lands before reviewer detection runs. It links the task to the PR as soon
 // as one exists and kicks off lazy reviewer detection regardless of the
 // AutoMerge setting.
-func (l *Loop) shipPhase1(ctx context.Context, taskID, title, taskDesc, taskAccept, summary string) (git.ShipResult, error) {
+func (l *Loop) shipPhase1(ctx context.Context, taskID, title, taskDesc, taskAccept, summary string, simulator *git.SimulatorEvidence) (git.ShipResult, error) {
 	result, err := l.callShip(ctx, git.ShipOpts{
 		TaskID:      taskID,
 		TaskTitle:   title,
 		Description: taskDesc,
 		Acceptance:  taskAccept,
 		Summary:     summary,
+		Simulator:   simulator,
 	})
 	if err != nil {
 		return result, err
@@ -1165,7 +1222,11 @@ func (l *Loop) shipPhase2Merge(ctx context.Context, taskID, title, workDir, rawL
 	return shipOutcome{prNumber: prResultNum, prResultURL: prResultURL, merged: mergeResult.Merged, ciFailure: mergeResult.CIFailure, stacked: mergeResult.Stacked, pushedBranch: pushedBranch}
 }
 
-func (l *Loop) doShip(ctx context.Context, taskID, title, summary, rawLogPath, workDir string) shipOutcome {
+func (l *Loop) doShip(ctx context.Context, taskID, title, summary string, simulator *claude.SimulatorReport, rawLogPath, workDir string) shipOutcome {
+	// The pull request is where the screenshots are kept; whatever Ship does
+	// with them, none stays on this machine afterwards.
+	defer l.discardSimulatorScreenshots()
+
 	// Pre-fetch task description and acceptance criteria so git/github can
 	// build the PR body internally. The orchestrator owns the data, the
 	// git package owns the markdown formatting.
@@ -1175,7 +1236,7 @@ func (l *Loop) doShip(ctx context.Context, taskID, title, summary, rawLogPath, w
 		taskAccept, _ = l.taskBackend.GetAcceptance(taskID)
 	}
 
-	result, err := l.shipPhase1(ctx, taskID, title, taskDesc, taskAccept, summary)
+	result, err := l.shipPhase1(ctx, taskID, title, taskDesc, taskAccept, summary, simulatorEvidence(simulator))
 	// result.PushedBranch is populated by shipPR when the push leg succeeded,
 	// even if CreatePR then returned an error. Thread it through so the
 	// caller can distinguish "nothing was pushed" from "push landed on

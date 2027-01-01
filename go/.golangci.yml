@@ -21,7 +21,8 @@ linters-settings:
       exec-boundary:
         # docs/specs/architecture.md ("What NOT to Do") confines subprocess
         # calls to git/gh (internal/git), claude (internal/agent,
-        # internal/claude), and bd (internal/tasks) to their owning module.
+        # internal/claude), bd (internal/tasks), and xcrun/idb
+        # (internal/simulator) to their owning module.
         # internal/tmux, internal/notify, internal/testutil, internal/server,
         # internal/verify, and cmd/ralph/helpers.go already have vetted
         # os/exec use for unrelated tools (tmux, terminal-notifier, kill,
@@ -34,6 +35,7 @@ linters-settings:
           - "!**/internal/agent/**"
           - "!**/internal/claude/**"
           - "!**/internal/tasks/**"
+          - "!**/internal/simulator/**"
           - "!**/internal/tmux/**"
           - "!**/internal/notify/**"
           - "!**/internal/testutil/**"
@@ -42,7 +44,7 @@ linters-settings:
           - "!**/cmd/ralph/helpers.go"
         deny:
           - pkg: "os/exec"
-            desc: "os/exec is confined to internal/git, internal/agent, internal/claude, internal/tasks — route git/gh calls through internal/git, claude calls through internal/agent or internal/claude, bd calls through internal/tasks (see docs/specs/architecture.md 'What NOT to Do')"
+            desc: "os/exec is confined to internal/git, internal/agent, internal/claude, internal/tasks, internal/simulator — route git/gh calls through internal/git, claude calls through internal/agent or internal/claude, bd calls through internal/tasks, xcrun/idb calls through internal/simulator (see docs/specs/architecture.md 'What NOT to Do')"
 
 issues:
   max-issues-per-linter: 0

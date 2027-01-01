@@ -92,6 +92,14 @@ type Config struct {
 	CIMaxWait                  time.Duration
 	NoCIGracePeriod            time.Duration
 
+	// The four ios_* keys switch on the loop's iOS Simulator support and are
+	// set together or not at all (see Validate). IOSBuild runs in the task's
+	// worktree and must leave the app bundle at IOSAppPath, relative to it.
+	IOSSimulatorDevice string
+	IOSBundleID        string
+	IOSBuild           string
+	IOSAppPath         string
+
 	// Review timeouts — how long to wait for automated code reviewers.
 	// Field names are neutral: the config package doesn't know about
 	// specific reviewer implementations (Copilot, CodeRabbit). Those are
@@ -199,6 +207,8 @@ func ParseSubcommand(args []string) (Subcommand, bool) {
 		return Subcommand{Name: "review", Dir: ".", Args: args[1:]}, true
 	case "merge":
 		return Subcommand{Name: "merge", Dir: ".", Args: args[1:]}, true
+	case "sim":
+		return Subcommand{Name: "sim", Dir: ".", Args: args[1:]}, true
 	case "filter-stream":
 		return parseFilterStream(args), true
 	default:
@@ -255,7 +265,29 @@ func (c *Config) Validate() error {
 	if !ValidQoSClamp(c.QoSClamp) {
 		return fmt.Errorf("qos_clamp %q is not one of %s", c.QoSClamp, strings.Join(QoSClamps, ", "))
 	}
+	if missing := c.missingIOSKeys(); len(missing) > 0 && len(missing) < len(iosConfigKeys) {
+		return fmt.Errorf("iOS Simulator support needs all of %s in config.toml; missing: %s",
+			strings.Join(iosConfigKeys, ", "), strings.Join(missing, ", "))
+	}
 	return nil
+}
+
+var iosConfigKeys = []string{"ios_simulator_device", "ios_bundle_id", "ios_build", "ios_app_path"}
+
+// IOSSimulatorEnabled reports whether the project switched on iOS Simulator
+// support. Call after Validate, which rejects a partial set of the keys.
+func (c *Config) IOSSimulatorEnabled() bool {
+	return len(c.missingIOSKeys()) == 0
+}
+
+func (c *Config) missingIOSKeys() []string {
+	var missing []string
+	for _, key := range iosConfigKeys {
+		if configMap[key].Read(c) == "" {
+			missing = append(missing, key)
+		}
+	}
+	return missing
 }
 
 // CLISet reports whether a config key was explicitly set via CLI flags.

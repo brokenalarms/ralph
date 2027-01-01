@@ -89,6 +89,7 @@ ralph loop
 | `ralph attach` | Attach to a running loop's tmux session |
 | `ralph review` | Post-mortem review of reflections, tests, and refactoring opportunities |
 | `ralph merge` | Rebase and merge a stacked PR chain bottom-up |
+| `ralph sim` | Used by loop agents to drive the project's iOS Simulator (see [iOS Simulator](#ios-simulator-macos)) |
 
 Run `ralph task` to build up a backlog, then `ralph loop` to work through it.
 
@@ -138,6 +139,23 @@ Both are opt-in. `max_budget_usd` (or `--max-budget-usd`) is passed to every non
 ### Loop process priority (macOS)
 
 `qos_clamp` (default `utility`) runs the loop under a macOS QoS clamp: `ralph loop` re-execs itself through `taskpolicy -c <clamp>` once at startup, and every process it spawns — the working agent, verifier, fix agents, `git`, `gh`, `bd`, and evolve restarts — inherits the clamp, so a busy loop stays below the UI band and never fights the foreground for cores. Accepted values are `utility`, `background`, `maintenance`, and `none` (leave the loop unclamped). Interactive sessions (`ralph task`, `ralph review`) are never clamped. On non-macOS hosts, or when `/usr/sbin/taskpolicy` is missing, the setting is ignored with a single warning.
+
+### iOS Simulator (macOS)
+
+Off unless a project sets all four keys, which are not written to a generated `config.toml`:
+
+```toml
+ios_simulator_device = iPhone 17
+ios_bundle_id = com.example.app
+ios_build = xcodebuild -scheme App -destination "id=$RALPH_SIMULATOR_UDID" -derivedDataPath build build
+ios_app_path = build/Build/Products/Debug-iphonesimulator/App.app
+```
+
+With them set, `ralph loop` keeps one simulator for the project, named `ralph <project folder>`: it creates it on first use, boots it at startup, uninstalls the app before every agent run so each task starts with no saved data, and shuts it down on exit. `ios_build` runs in the task's worktree and must leave the app at `ios_app_path`, relative to it.
+
+Agents are told about the simulator and drive it with `ralph sim` (`run`, `screen`, `tap`, `swipe`, `type`, `button`, `shot`; see `ralph sim --help`), which acts only on the simulator the loop exported as `RALPH_SIMULATOR_UDID`. The verify command inherits the same variable, so a test run can target the same simulator.
+
+It needs Xcode and [idb](https://fbidb.io): `brew install facebook/fb/idb-companion` and the `fb-idb` Python client, with `idb` on `PATH`. The loop refuses to start if either is missing.
 
 ## Architecture
 

@@ -552,6 +552,14 @@ type ResumeInput struct {
 	FailureOutput string
 	WorkDir       string
 	RawLogPath    string
+	// Schema is the completion schema the resumed session answers with; empty
+	// means claude.CompletionSchema.
+	Schema string
+	// Template is the prompt template for the message; empty means the
+	// verification-failure message. Vars holds any substitutions it needs
+	// beyond the failure kind and output.
+	Template string
+	Vars     map[string]string
 }
 
 // ResumeIterationAgent continues the iteration agent's own session with the
@@ -559,10 +567,18 @@ type ResumeInput struct {
 // full context. A result with ResumeFailed means the session could not be
 // resumed and no fix was attempted.
 func (v *Verifier) ResumeIterationAgent(in ResumeInput) FixAgentResult {
-	prompt := v.loadVerifyPrompt(resumePromptTemplate, map[string]string{
+	template := in.Template
+	if template == "" {
+		template = resumePromptTemplate
+	}
+	vars := map[string]string{
 		"{{FAILURE_KIND}}": in.FailureKind,
 		"{{TEST_OUTPUT}}":  in.FailureOutput,
-	})
+	}
+	for k, val := range in.Vars {
+		vars[k] = val
+	}
+	prompt := v.loadVerifyPrompt(template, vars)
 	return v.runFixAgent(fixAgentRun{
 		ctx:             in.Ctx,
 		announce:        "Resuming iteration session to fix",
@@ -574,6 +590,7 @@ func (v *Verifier) ResumeIterationAgent(in ResumeInput) FixAgentResult {
 		model:           in.Model,
 		effort:          in.Effort,
 		resumeSessionID: in.SessionID,
+		schema:          in.Schema,
 	})
 }
 
@@ -719,6 +736,7 @@ type fixAgentRun struct {
 	model           string
 	effort          string
 	resumeSessionID string
+	schema          string
 }
 
 // runFixAgent is verifier's single entry point for running a repair agent
@@ -742,6 +760,7 @@ func (v *Verifier) runFixAgent(run fixAgentRun) claude.Result {
 		Model:           run.model,
 		Effort:          run.effort,
 		ResumeSessionID: run.resumeSessionID,
+		Schema:          run.schema,
 	})
 
 	if !result.Completed {

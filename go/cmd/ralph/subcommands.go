@@ -106,6 +106,9 @@ func handleSubcommand(sub config.Subcommand, log *logging.Logger) int {
 	case "task":
 		return handleTask(sub, log)
 
+	case "sim":
+		return handleSim(sub.Args, os.Stdout, os.Stderr)
+
 	case "filter-stream":
 		if len(sub.Args) == 0 {
 			log.Emit(logging.Opts{Level: logging.Error}, "Usage: ralph filter-stream <rawlog> [workdir]")
@@ -539,7 +542,7 @@ func handleTask(sub config.Subcommand, log *logging.Logger) int {
 		model: func(c config.Config) string { return c.TaskModel },
 		buildPrompt: func(in sessionPromptInput) (string, error) {
 			startupCtx := taskStartupContext(context.Background(), taskStartupInput{
-				Backend:      &tasks.BD{ProjectDir: in.ProjectDir},
+				Backend:      &tasks.BD{ProjectDir: in.ProjectDir, Actor: config.TaskAssignee},
 				PRs:          in.GM,
 				ConfigVerify: in.ProjectCfg.Verify,
 				ProjectDir:   in.ProjectDir,
@@ -551,6 +554,7 @@ func handleTask(sub config.Subcommand, log *logging.Logger) int {
 				WorkDir:        in.WorkDir,
 				RalphDir:       in.RalphDir,
 				StartupContext: startupCtx,
+				IOSSimulator:   in.ProjectCfg.IOSSimulatorEnabled(),
 			})
 			if err != nil {
 				return "", fmt.Errorf("failed to build task manager prompt: %w", err)
