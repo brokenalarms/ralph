@@ -554,6 +554,7 @@ func handleTask(sub config.Subcommand, log *logging.Logger) int {
 				WorkDir:        in.WorkDir,
 				RalphDir:       in.RalphDir,
 				StartupContext: startupCtx,
+				IOSSimulator:   in.ProjectCfg.IOSSimulatorEnabled(),
 			})
 			if err != nil {
 				return "", fmt.Errorf("failed to build task manager prompt: %w", err)
