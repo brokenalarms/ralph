@@ -117,6 +117,18 @@ func TestBuildPrompt_IncludesSharedPrompt(t *testing.T) {
 	assertIncludesFragment(t, result, v.PromptsDir, "shared.md")
 }
 
+// Proves: the agent that writes code gets the reuse guide itself, not the
+// placeholder that marks where it goes.
+func TestBuildPrompt_IncludesReuseGuide(t *testing.T) {
+	v := testVars(t)
+	result, err := BuildPrompt(v)
+	if err != nil {
+		t.Fatalf("BuildPrompt: %v", err)
+	}
+
+	assertIncludesFragment(t, result, v.PromptsDir, "reuse-guide.md")
+}
+
 // Proves: a retried task's attempt history reaches the agent verbatim.
 func TestBuildPrompt_IncludesAttemptHistory(t *testing.T) {
 	v := testVars(t)
@@ -354,10 +366,10 @@ func TestBuildReviewPrompt(t *testing.T) {
 	if !strings.Contains(result, projectDir) {
 		t.Error("review prompt missing project directory")
 	}
-	for _, name := range []string{"shared.md", "style-guide.md", "review.md"} {
+	for _, name := range []string{"shared.md", "reuse-guide.md", "style-guide.md", "review.md"} {
 		assertIncludesFragment(t, result, dir, name)
 	}
-	assertNoPlaceholdersFrom(t, result, dir, "review.md")
+	assertNoPlaceholdersFrom(t, result, dir, "shared.md", "review.md")
 }
 
 // Proves: BuildReviewPrompt returns an error when prompts directory is missing.

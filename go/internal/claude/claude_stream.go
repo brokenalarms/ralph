@@ -299,7 +299,7 @@ func (f *StreamFormatter) FormatLine(text string) string {
 }
 
 // FormatOutput formats a stream text line, prepending a dim timestamp
-// only when the second changes. Diagnosis lines (ISSUE:/FIX:) get a banner
+// only when the second changes. Diagnosis lines (ISSUE:/FIX:/REUSE:) get a banner
 // above the content.
 func (f *StreamFormatter) FormatOutput(text string) []string {
 	text = f.shortenPaths(text)
@@ -339,9 +339,9 @@ func parseSignalLine(text string) (name, msg string, ok bool) {
 	return m[1], m[2], true
 }
 
-var diagnosisRe = regexp.MustCompile(`^(ISSUE|FIX):\s+(.+)`)
+var diagnosisRe = regexp.MustCompile(`^(ISSUE|FIX|REUSE):\s+(.+)`)
 
-// parseDiagnosis checks if a line is an ISSUE: or FIX: diagnosis line.
+// parseDiagnosis checks if a line is an ISSUE:, FIX: or REUSE: diagnosis line.
 // Returns the label, content, and whether it matched.
 func parseDiagnosis(line string) (label, content string, ok bool) {
 	m := diagnosisRe.FindStringSubmatch(line)

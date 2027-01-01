@@ -14,7 +14,7 @@ digraph iteration {
   node [shape=box]
 
   read_agents  [label="Read AGENTS.md / CLAUDE.md"]
-  diagnose     [label="ISSUE/FIX diagnosis"]
+  diagnose     [label="Search for existing code,\nthen ISSUE/FIX/REUSE diagnosis"]
   code_needed  [label="Code needed?" shape=diamond]
   investigate  [label="Investigate codebase\nto confirm already met"]
   tdd_fail     [label="Write test (must FAIL)"]

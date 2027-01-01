@@ -125,6 +125,54 @@ func TestOnSignal_LLMReject_ExhaustsRetries_SkipsTask(t *testing.T) {
 	}
 }
 
+// A reuse suggestion the agent decides against does not cost the task: the
+// verifier suggests it on every pass, one agent run gets to answer it, and the
+// work is accepted on the second look.
+func TestOnSignal_LLMRevise_SendsBackOnceThenAccepts(t *testing.T) {
+	dir, st := setupTestDir(t)
+	ralphDir := filepath.Join(dir, ".ralph")
+	promptsDir := filepath.Join(dir, "prompts")
+	os.MkdirAll(promptsDir, 0o755)
+	os.WriteFile(filepath.Join(promptsDir, "verify-review.md"), []byte("test {{DIFF}}"), 0o644)
+
+	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir, DiffFullResult: "+ stub diff"})
+	cfg := Config{
+		Dirs:          workctx.WorkContext{ProjectDir: dir, WorkDir: dir, RalphDir: ralphDir, PromptsDir: promptsDir},
+		MaxIterations: 5,
+		CallsPerHour:  80,
+	}
+	fixRuns := 0
+	logger := logging.NewWithWriter(io.Discard)
+	l := New(cfg, Modules{
+		State:       st,
+		Git:         gm,
+		TaskBackend: &testutil.StubBackend{Remaining: 1, Total: 1, Description: "test task"},
+		Logger:      logger,
+		Verifier: newTestVerifier(t, cfg, logger, verifierTestStubs{
+			newRunner: func() verifier.Runner {
+				fixRuns++
+				return &stubRunner{result: stubResult(true, "kept apart, reason in a comment")}
+			},
+			querier: &stubQuerier{fn: func(ctx context.Context, workDir, prompt, model string) (string, error) {
+				return verdictJSON("revise", "make findProgram generic"), nil
+			}},
+		}),
+	})
+
+	verified, skipReason := l.runVerifyPipeline(verifyPipelineInput{
+		ctx: context.Background(), headBefore: "abc123",
+		workDir: dir, rawLogPath: filepath.Join(ralphDir, "raw.log"),
+		taskID: "test-revise", nextTask: "Revise test",
+	})
+
+	if !verified || skipReason != "" {
+		t.Errorf("verified = %v, skipReason = %q, want the work accepted", verified, skipReason)
+	}
+	if fixRuns != 1 {
+		t.Errorf("agent runs = %d, want the suggestion sent back exactly once", fixRuns)
+	}
+}
+
 // First LLM verification attempt uses haiku; subsequent attempts escalate to sonnet.
 func TestOnSignal_LLMVerify_ModelEscalation(t *testing.T) {
 	dir, st := setupTestDir(t)

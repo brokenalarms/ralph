@@ -579,6 +579,10 @@ reasoning about *why*. Include:
 ### Concrete task patterns
 
 - Name the specific function/method to change, not a vague goal
+- Search for existing code that answers the question or comes close. Name it and
+  where it lives, and say whether to use it, make it generic, pull out a shared
+  part or keep the new code apart. If nothing is close, say where the new
+  code's single home is. The agent reuses what the bead names
 - List the current dependencies (what fields/methods the function accesses)
 - Show the target function signature with explicit parameters where applicable
 - Specify what the call site looks like after the change

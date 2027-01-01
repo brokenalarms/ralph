@@ -15,6 +15,7 @@ import (
 
 	"github.com/brokenalarms/ralph/internal/config"
 	"github.com/brokenalarms/ralph/internal/logging"
+	"github.com/brokenalarms/ralph/internal/prompt"
 )
 
 // killProcessGroup configures cmd to run in its own process group and sets
@@ -365,7 +366,7 @@ type ReviewPromptInput struct {
 // BuildReviewPrompt loads prompts/verify-review.md from the configured
 // promptsDir and substitutes task variables into the template. Pure
 // function: data in, string out, no I/O beyond the template read, no LLM
-// calls. Returns an error when the template file cannot be read — callers
+// calls. Returns an error when a template file cannot be read — callers
 // treat that as an infrastructure fault, not a review verdict.
 //
 // Diffs longer than 100000 characters are truncated with a marker.
@@ -385,14 +386,17 @@ func BuildReviewPrompt(in ReviewPromptInput) (string, error) {
 		return "", fmt.Errorf("verify-review template not found: %s", tmplPath)
 	}
 
-	prompt := string(data)
-	prompt = strings.ReplaceAll(prompt, "{{TASK_TITLE}}", in.Title)
-	prompt = strings.ReplaceAll(prompt, "{{TASK_DESCRIPTION}}", in.Description)
-	prompt = strings.ReplaceAll(prompt, "{{ACCEPTANCE_CRITERIA}}", in.Acceptance)
-	prompt = strings.ReplaceAll(prompt, "{{DIFF_SOURCE}}", source)
-	prompt = strings.ReplaceAll(prompt, "{{TEST_OUTCOME}}", in.TestOutcome)
-	prompt = strings.ReplaceAll(prompt, "{{DIFF}}", diff)
-	return prompt, nil
+	review, err := prompt.WithReuseGuide(in.PromptsDir, string(data))
+	if err != nil {
+		return "", err
+	}
+	review = strings.ReplaceAll(review, "{{TASK_TITLE}}", in.Title)
+	review = strings.ReplaceAll(review, "{{TASK_DESCRIPTION}}", in.Description)
+	review = strings.ReplaceAll(review, "{{ACCEPTANCE_CRITERIA}}", in.Acceptance)
+	review = strings.ReplaceAll(review, "{{DIFF_SOURCE}}", source)
+	review = strings.ReplaceAll(review, "{{TEST_OUTCOME}}", in.TestOutcome)
+	review = strings.ReplaceAll(review, "{{DIFF}}", diff)
+	return review, nil
 }
 
 // CompileCheck verifies that all packages (including test files) compile
