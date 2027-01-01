@@ -15,6 +15,7 @@ import (
 	"github.com/brokenalarms/ralph/internal/config"
 	"github.com/brokenalarms/ralph/internal/git"
 	"github.com/brokenalarms/ralph/internal/logging"
+	"github.com/brokenalarms/ralph/internal/prompt"
 	"github.com/brokenalarms/ralph/internal/ratelimit"
 	"github.com/brokenalarms/ralph/internal/retry"
 	"github.com/brokenalarms/ralph/internal/state"
@@ -138,6 +139,14 @@ type Modules struct {
 	WaitHook      WaitHook      // nil → no-op
 	VerifyHook    VerifyHook    // nil → fallback to runSimpleVerifyCompletion
 	BinaryHasher  BinaryHasher  // nil → reads os.Executable() SHA-256
+	Simulator     AppSimulator  // nil → the project has no iOS Simulator
+}
+
+// AppSimulator is the project's started iOS Simulator, as far as the loop
+// needs it: every agent run begins with the project's app removed, so one
+// task's install and saved data never reach the next.
+type AppSimulator interface {
+	ResetApp(ctx context.Context) error
 }
 
 // Config holds all parameters needed by the execution loop. Pure data —
@@ -168,6 +177,10 @@ type Config struct {
 	VerifyModel           string // model for the first LLM verification attempt; defaults to haiku
 	VerifyEscalationModel string // model for subsequent LLM verification attempts; defaults to sonnet
 	FixModel              string // model for fix agents, from attempt 1; defaults to opus
+
+	// Simulator describes the started iOS Simulator to the agent's prompt;
+	// the zero value leaves simulators out of the prompt.
+	Simulator prompt.Simulator
 
 	// Attempt limits — overrides package defaults when set.
 	MaxPromptAttempts      int
@@ -290,6 +303,7 @@ type Loop struct {
 	waitHook                WaitHook
 	verifyHook              VerifyHook
 	binaryHasher            BinaryHasher
+	simulator               AppSimulator
 	startupBinaryHash       []byte
 	completedTasks          []CompletedTask
 	sessionSkippedIDs       map[string]bool // in-memory skip set for this session; no state.json persistence
@@ -359,6 +373,7 @@ func New(cfg Config, mods Modules) *Loop {
 		waitHook:      mods.WaitHook,
 		verifyHook:    mods.VerifyHook,
 		binaryHasher:  bh,
+		simulator:     mods.Simulator,
 	}
 	if mods.Connectivity != nil {
 		l.connectivity = mods.Connectivity
@@ -569,6 +584,19 @@ func (l *Loop) workingModelSource() string {
 	return l.cfg.WorkingModelSource
 }
 
+// resetSimulatorApp removes the project's app from the simulator ahead of an
+// agent run. A failed reset is logged and the run goes ahead: the agent
+// reinstalls the app over whatever is there, so a stale install costs it
+// clean saved data, which is not worth skipping the task for.
+func (l *Loop) resetSimulatorApp(ctx context.Context) {
+	if l.simulator == nil {
+		return
+	}
+	if err := l.simulator.ResetApp(ctx); err != nil {
+		l.logger.Emit(logging.Opts{Domain: logging.Loop, Level: logging.Warn}, "Simulator: could not remove the app before the agent run: %v", err)
+	}
+}
+
 func (l *Loop) runAgent(ctx context.Context, task taskContext, runIteration int) agentRunResult {
 	if ctx.Err() != nil {
 		return agentRunResult{action: actionDone}
@@ -585,6 +613,8 @@ func (l *Loop) runAgent(ctx context.Context, task taskContext, runIteration int)
 		l.currentTaskID = taskKey
 		l.analyzer.ResetForNewTask()
 	}
+
+	l.resetSimulatorApp(ctx)
 
 	prep, ok := l.prepareAndBuildPrompt(ctx, task.id, task.title)
 	if !ok {

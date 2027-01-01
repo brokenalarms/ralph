@@ -198,6 +198,15 @@ func runMain(cfg config.Config, dirs workctx.WorkContext, scriptPath string, arg
 	}
 	dirs.WorkDir = gm.GetWorkDir()
 
+	sim, simulatorPrompt, err := startSimulator(ctx, cfg, log)
+	if err != nil {
+		log.Emit(logging.Opts{Level: logging.Error}, "%v", err)
+		return 1
+	}
+	if sim != nil {
+		defer stopSimulator(sim, log)
+	}
+
 	// Write initial branch label for the pane title updater. On resume,
 	// the old task branch is still checked out until the loop renames it,
 	// so show a transitional label instead of the stale branch name.
@@ -278,6 +287,19 @@ func runMain(cfg config.Config, dirs workctx.WorkContext, scriptPath string, arg
 		}
 	}
 
+	mods := loop.Modules{
+		State:       st,
+		Git:         gm,
+		TaskBackend: backend,
+		Logger:      log,
+		Verifier:    vrf,
+	}
+	// Assigned only when there is one: a nil *simulator.Simulator stored in
+	// the interface field would read as "has a simulator" to the loop.
+	if sim != nil {
+		mods.Simulator = sim
+	}
+
 	// Execution phase.
 	execLoop := loop.New(loop.Config{
 		Dirs:                     dirs,
@@ -311,13 +333,8 @@ func runMain(cfg config.Config, dirs workctx.WorkContext, scriptPath string, arg
 		CompileCheckTimeout:      cfg.CompileCheckTimeout,
 		ConnectivityCheckTimeout: cfg.ConnectivityCheckTimeout,
 		InternetRestoreInterval:  cfg.InternetRestoreInterval,
-	}, loop.Modules{
-		State:       st,
-		Git:         gm,
-		TaskBackend: backend,
-		Logger:      log,
-		Verifier:    vrf,
-	})
+		Simulator:                simulatorPrompt,
+	}, mods)
 
 	if err := execLoop.Run(ctx); err != nil {
 		log.Emit(logging.Opts{Level: logging.Error}, "Execution failed: %v", err)

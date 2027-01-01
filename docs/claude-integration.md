@@ -65,6 +65,13 @@ Do not "modernize" these away without a reason recorded here.
 - **Idle and wall-clock watchdogs, rate-limit wait.** The spend cap and model
   fallback complement them; they do not replace detecting a hung process.
 - **`feedback` and `stop` files.** User commands, not agent signalling.
+- **The iOS Simulator, for projects that set the `ios_*` config keys.** The
+  Claude desktop app's simulator tools are not available to a headless run,
+  so ralph starts one simulator per project itself and agents drive it with
+  `ralph sim`, which wraps `xcrun simctl` and `idb`. The session reaches
+  every child process through the environment (`RALPH_SIMULATOR_UDID` and
+  the `RALPH_IOS_*` variables), and the instructions reach only the
+  iteration agent, through `prompts/ios-simulator.md`.
 
 ## Considered and declined
 

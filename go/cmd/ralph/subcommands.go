@@ -106,6 +106,9 @@ func handleSubcommand(sub config.Subcommand, log *logging.Logger) int {
 	case "task":
 		return handleTask(sub, log)
 
+	case "sim":
+		return handleSim(sub.Args, os.Stdout, os.Stderr)
+
 	case "filter-stream":
 		if len(sub.Args) == 0 {
 			log.Emit(logging.Opts{Level: logging.Error}, "Usage: ralph filter-stream <rawlog> [workdir]")
