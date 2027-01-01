@@ -286,6 +286,14 @@ type stubShipHooks struct {
 	CommitAllFn             func(string)
 	BranchHasUnmergedWorkFn func(string) bool
 	PushedBranchNetEmptyFn  func() bool
+	PublishEvidenceFn       func(dir string, files []string) error
+}
+
+func (s *stubShipHooks) publishEvidence(_ context.Context, dir string, files []string) error {
+	if s.PublishEvidenceFn == nil {
+		return nil
+	}
+	return s.PublishEvidenceFn(dir, files)
 }
 
 func (s *stubShipHooks) Push(ctx context.Context) error {

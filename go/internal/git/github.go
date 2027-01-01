@@ -104,7 +104,8 @@ type CreatePROpts struct {
 }
 
 // formatPRBody assembles a PR description from task context (description,
-// acceptance criteria, agent summary). The caller pre-fetches the data
+// acceptance criteria, agent summary, and what the agent saw in the
+// simulator when the project has one). The caller pre-fetches the data
 // from whatever task backend it uses and passes it as plain strings —
 // git/github owns the GitHub-specific markdown layout, the caller owns
 // the data.
@@ -112,7 +113,7 @@ type CreatePROpts struct {
 // Returns an empty string when no context is available. Never produces
 // generic boilerplate ("Automated PR for X" or similar) — if the caller
 // has nothing to say, the body is empty.
-func formatPRBody(description, acceptance, summary string) string {
+func formatPRBody(description, acceptance, summary string, simulator *simulatorSection) string {
 	var sections []string
 	if description != "" {
 		sections = append(sections, "## Description\n"+description)
@@ -122,6 +123,9 @@ func formatPRBody(description, acceptance, summary string) string {
 	}
 	if summary != "" {
 		sections = append(sections, "## Summary\n"+summary)
+	}
+	if simulator != nil {
+		sections = append(sections, simulator.markdown())
 	}
 	if len(sections) == 0 {
 		return ""

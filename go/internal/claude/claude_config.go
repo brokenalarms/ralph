@@ -82,6 +82,17 @@ type RunConfig struct {
 	// TaskID is the bead/task identifier (e.g. "ralph-xyz") used in
 	// completion and status log messages.
 	TaskID string
+
+	// Schema is the --json-schema the agent's completion must conform to;
+	// empty means CompletionSchema.
+	Schema string
+}
+
+func (c RunConfig) completionSchema() string {
+	if c.Schema == "" {
+		return CompletionSchema
+	}
+	return c.Schema
 }
 
 // QueryConfig configures a one-shot print-mode query whose answer is the
@@ -111,6 +122,9 @@ type Result struct {
 	Interrupted        bool      // true if the run's Ctx was cancelled while OnComplete verified the completion
 	Summary            string    // completion summary from the agent's structured output
 	SessionID          string    // Claude session ID, for resuming the session; set for killed runs too
+	// Simulator is the completion's simulator report; nil unless the run was
+	// given SimulatorCompletionSchema.
+	Simulator *SimulatorReport
 }
 
 // IterationAllowedTools lists the Claude Code tools pre-approved for

@@ -286,7 +286,7 @@ func (l *Loop) shipAndFinalize(ctx context.Context, p completeTaskParams) comple
 		return completeTaskOut{action: signalComplete}
 	}
 
-	out := l.doShip(ctx, p.taskID, p.nextTask, p.result.Summary, p.rawLogPath, p.workDir)
+	out := l.doShip(ctx, p.taskID, p.nextTask, p.result.Summary, p.result.Simulator, p.rawLogPath, p.workDir)
 	prNumber, shipURL, merged, ciFailure, ciInfraFailure, stacked, pushedBranch :=
 		out.prNumber, out.prResultURL, out.merged, out.ciFailure, out.ciInfraFailure, out.stacked, out.pushedBranch
 	conflictUnresolved := out.conflictUnresolved

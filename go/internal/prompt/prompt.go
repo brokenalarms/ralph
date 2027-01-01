@@ -41,6 +41,9 @@ type Simulator struct {
 	// RalphBin is the path of the running ralph binary, whose `sim`
 	// subcommand is how the agent drives the simulator.
 	RalphBin string
+	// ScreenshotDir is where the agent saves the screenshots its simulator
+	// report cites; ralph files them on the pull request and empties it.
+	ScreenshotDir string
 }
 
 const simulatorTemplate = "ios-simulator.md"
@@ -60,6 +63,7 @@ func simulatorInstructions(v Vars) (string, error) {
 		"{{SIMULATOR_UDID}}", v.Simulator.UDID,
 		"{{IOS_BUNDLE_ID}}", v.Simulator.BundleID,
 		"{{RALPH_BIN}}", v.Simulator.RalphBin,
+		"{{SCREENSHOT_DIR}}", v.Simulator.ScreenshotDir,
 	)
 	return "\n" + r.Replace(tmpl), nil
 }
