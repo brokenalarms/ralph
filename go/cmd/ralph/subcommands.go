@@ -542,7 +542,7 @@ func handleTask(sub config.Subcommand, log *logging.Logger) int {
 		model: func(c config.Config) string { return c.TaskModel },
 		buildPrompt: func(in sessionPromptInput) (string, error) {
 			startupCtx := taskStartupContext(context.Background(), taskStartupInput{
-				Backend:      &tasks.BD{ProjectDir: in.ProjectDir},
+				Backend:      &tasks.BD{ProjectDir: in.ProjectDir, Actor: config.TaskAssignee},
 				PRs:          in.GM,
 				ConfigVerify: in.ProjectCfg.Verify,
 				ProjectDir:   in.ProjectDir,

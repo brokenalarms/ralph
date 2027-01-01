@@ -52,12 +52,18 @@ func (r bdExecRunner) Run(ctx context.Context, dir string, args ...string) (stri
 
 // BD implements Backend by shelling out to the bd CLI.
 type BD struct {
-	Ctx          context.Context
-	ProjectDir   string
-	PromptsDir   string
-	RalphDir     string        // .ralph state directory for invocation logging; empty disables logging
-	Runner       commandRunner // injectable for testing; nil uses bdExecRunner
-	bdPath       string        // resolved absolute path to the bd binary
+	Ctx        context.Context
+	ProjectDir string
+	PromptsDir string
+	RalphDir   string        // .ralph state directory for invocation logging; empty disables logging
+	Runner     commandRunner // injectable for testing; nil uses bdExecRunner
+	// Actor is the assignee this process acts as. bd refuses to close a bead,
+	// or to reassign one that is in progress, unless the actor is the bead's
+	// assignee, and otherwise takes the actor from git's user.name — so a
+	// process that holds beads under an assignee must name it on every write.
+	// Empty leaves the actor to bd, which suits writes made on a person's behalf.
+	Actor        string
+	bdPath       string // resolved absolute path to the bd binary
 	resumeTaskID string
 }
 
@@ -90,6 +96,14 @@ func (b *BD) runner() commandRunner {
 		return b.Runner
 	}
 	return bdExecRunner{b}
+}
+
+// write runs a bd command that mutates a bead, naming Actor when one is set.
+func (b *BD) write(args ...string) (string, error) {
+	if b.Actor != "" {
+		args = append(args, "--actor", b.Actor)
+	}
+	return b.runner().Run(b.ctx(), b.ProjectDir, args...)
 }
 
 // resolveBD finds the bd binary on PATH, falling back to common install
@@ -622,7 +636,7 @@ func (b *BD) SetState(id, dimension, value, reason string) error {
 	if reason != "" {
 		args = append(args, "--reason", reason)
 	}
-	_, err := b.runner().Run(b.ctx(), b.ProjectDir, args...)
+	_, err := b.write(args...)
 	return err
 }
 
@@ -641,12 +655,10 @@ func (b *BD) CloseTask(id string, reason string) error {
 	if id == "" {
 		return nil
 	}
-	run := b.runner()
-
 	if reason == "" {
 		reason = "completed by ralph"
 	}
-	if _, err := run.Run(b.ctx(), b.ProjectDir, "close", id, "--reason", reason); err != nil {
+	if _, err := b.write("close", id, "--reason", reason); err != nil {
 		return err
 	}
 
@@ -715,7 +727,7 @@ func (b *BD) ClaimTask(id string) error {
 	// reliance on BEADS_ACTOR or `--claim`'s implicit "assign to you". Setting
 	// --assignee=ralph-loop keeps the bead in the loop's own inbox so a later
 	// skip→reopen stays selectable by `bd ready --assignee=ralph-loop`.
-	_, err := b.runner().Run(b.ctx(), b.ProjectDir, "update", id, "--assignee="+config.LoopAssignee, "--status=in_progress")
+	_, err := b.write("update", id, "--assignee="+config.LoopAssignee, "--status=in_progress")
 	return err
 }
 
@@ -723,7 +735,7 @@ func (b *BD) ReopenTask(id string) error {
 	if id == "" {
 		return nil
 	}
-	_, err := b.runner().Run(b.ctx(), b.ProjectDir, "update", id, "--status=open")
+	_, err := b.write("update", id, "--status=open")
 	return err
 }
 
@@ -731,7 +743,7 @@ func (b *BD) SkipTask(id string, reason SkipReason, detail string) error {
 	if id == "" {
 		return nil
 	}
-	if _, err := b.runner().Run(b.ctx(), b.ProjectDir, "update", id, "--status=open", "--assignee="+config.TaskAssignee); err != nil {
+	if _, err := b.write("update", id, "--status=open", "--assignee="+config.TaskAssignee); err != nil {
 		return err
 	}
 	if err := b.SetMetadata(id, MetaSkipReason, string(reason)); err != nil {
@@ -754,7 +766,7 @@ func (b *BD) SkipTask(id string, reason SkipReason, detail string) error {
 	if detail != "" {
 		comment += ": " + detail
 	}
-	_, err := b.runner().Run(b.ctx(), b.ProjectDir, "comments", "add", id, "skipped: "+comment)
+	_, err := b.write("comments", "add", id, "skipped: "+comment)
 	return err
 }
 
@@ -892,7 +904,7 @@ func (b *BD) SetExternalRef(id, ref string) error {
 	if id == "" {
 		return nil
 	}
-	_, err := b.runner().Run(b.ctx(), b.ProjectDir, "update", id, "--external-ref", ref)
+	_, err := b.write("update", id, "--external-ref", ref)
 	return err
 }
 
@@ -1038,7 +1050,7 @@ func (b *BD) AppendNotes(id, msg string) error {
 	if id == "" || msg == "" {
 		return nil
 	}
-	_, err := b.runner().Run(b.ctx(), b.ProjectDir, "update", id, "--append-notes", msg)
+	_, err := b.write("update", id, "--append-notes", msg)
 	return err
 }
 
@@ -1046,7 +1058,7 @@ func (b *BD) SetMetadata(id, key, value string) error {
 	if id == "" || key == "" {
 		return nil
 	}
-	_, err := b.runner().Run(b.ctx(), b.ProjectDir, "update", id, "--set-metadata", key+"="+value)
+	_, err := b.write("update", id, "--set-metadata", key+"="+value)
 	return err
 }
 
