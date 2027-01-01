@@ -90,6 +90,14 @@ internal/
     flags.go           — Flag parsing, env vars, config file
                          Single flag definition struct auto-generates help text.
 
+  simulator/
+    simulator.go       — the project's iOS Simulator across a loop run: find or
+                         create, boot, remove the app before each agent, shut down
+    driver.go          — what an agent does on it: list the screen, tap, swipe,
+                         type, screenshot, build-install-launch (`ralph sim`)
+    Off unless the project sets the ios_* keys in .ralph/config.toml. The only
+    package that runs xcrun or idb.
+
   workctx/
     workctx.go         — WorkContext struct (ProjectDir, WorkDir, RalphDir, PromptsDir)
 
@@ -224,6 +232,7 @@ Each tag has a fixed color. Defined once in logging/logging.go.
 - No `exec.Command("git", ...)` outside the git package
 - No `exec.Command("gh", ...)` outside git/github.go
 - No `exec.Command("bd", ...)` outside tasks/bd.go
+- No `exec.Command("xcrun", ...)` or `exec.Command("idb", ...)` outside the simulator package
 - No prompt text hardcoded in Go — use templates in cmd/ralph/prompts/
 - No flag definitions in multiple places — single source
 - No planning phase when using bd backend

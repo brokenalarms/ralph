@@ -28,6 +28,40 @@ type Vars struct {
 	TestStatus     string
 	TasksContext   string
 	TaskBackend    TaskBackend
+	Simulator      Simulator
+}
+
+// Simulator is the iOS Simulator the loop started for this project. The zero
+// value means the project has none, and the prompt then says nothing about
+// simulators.
+type Simulator struct {
+	Name     string
+	UDID     string
+	BundleID string
+	// RalphBin is the path of the running ralph binary, whose `sim`
+	// subcommand is how the agent drives the simulator.
+	RalphBin string
+}
+
+const simulatorTemplate = "ios-simulator.md"
+
+// simulatorInstructions returns the simulator section, or "" for a project
+// with no simulator, without reading the template.
+func simulatorInstructions(v Vars) (string, error) {
+	if v.Simulator.UDID == "" {
+		return "", nil
+	}
+	tmpl, err := readTemplate(v.PromptsDir, simulatorTemplate)
+	if err != nil {
+		return "", err
+	}
+	r := strings.NewReplacer(
+		"{{SIMULATOR_NAME}}", v.Simulator.Name,
+		"{{SIMULATOR_UDID}}", v.Simulator.UDID,
+		"{{IOS_BUNDLE_ID}}", v.Simulator.BundleID,
+		"{{RALPH_BIN}}", v.Simulator.RalphBin,
+	)
+	return "\n" + r.Replace(tmpl), nil
 }
 
 // BuildPrompt assembles the execution prompt from template files and
@@ -54,7 +88,12 @@ func BuildPrompt(v Vars) (string, error) {
 		return "", err
 	}
 
-	result := shared + "\n" + internal + "\n" + reflection + "\n" + signal + "\n" + feedback
+	simulator, err := simulatorInstructions(v)
+	if err != nil {
+		return "", err
+	}
+
+	result := shared + "\n" + internal + simulator + "\n" + reflection + "\n" + signal + "\n" + feedback
 
 	taskInstructions, err := executionInstructions(v)
 	if err != nil {

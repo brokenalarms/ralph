@@ -411,3 +411,45 @@ func TestVerifyCIPrompt_PlaceholdersAndOrderingIntact(t *testing.T) {
 		previous = idx
 	}
 }
+
+// Proves: a project with no simulator gets a prompt built without the
+// simulator template. The template is absent from this prompts directory, so
+// a build that read it for a non-iOS project would fail here.
+func TestBuildPrompt_NoSimulatorNeverReadsSimulatorTemplate(t *testing.T) {
+	v := testVars(t)
+	v.PromptsDir = t.TempDir()
+	for _, name := range []string{"shared.md", "internal.md", "reflection.md", "signal.md", "feedback.md", "execution-bd.md"} {
+		if err := os.WriteFile(filepath.Join(v.PromptsDir, name), []byte(name), 0o644); err != nil {
+			t.Fatalf("writing %s: %v", name, err)
+		}
+	}
+
+	if _, err := BuildPrompt(v); err != nil {
+		t.Fatalf("BuildPrompt without a simulator: %v", err)
+	}
+}
+
+// Proves: an iOS project's agent is told which simulator is its own and how
+// to drive it, with every placeholder of that section filled in.
+func TestBuildPrompt_SimulatorSectionIncludedAndSubstituted(t *testing.T) {
+	v := testVars(t)
+	v.Simulator = Simulator{
+		Name:     "ralph app",
+		UDID:     "3A718357-FCCE-40CE-B10B-C171F3ACB554",
+		BundleID: "com.example.app",
+		RalphBin: "/opt/ralph/bin/ralph",
+	}
+
+	result, err := BuildPrompt(v)
+	if err != nil {
+		t.Fatalf("BuildPrompt: %v", err)
+	}
+
+	assertIncludesFragment(t, result, v.PromptsDir, simulatorTemplate)
+	assertNoPlaceholdersFrom(t, result, v.PromptsDir, simulatorTemplate)
+	for _, want := range []string{v.Simulator.Name, v.Simulator.UDID, v.Simulator.BundleID, v.Simulator.RalphBin} {
+		if !strings.Contains(result, want) {
+			t.Errorf("prompt missing %q", want)
+		}
+	}
+}

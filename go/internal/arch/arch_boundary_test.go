@@ -60,6 +60,22 @@ var boundedTools = []tool{
 			return relPath == filepath.Join("internal", "tasks", "bd.go")
 		},
 	},
+	{
+		name:       "xcrun",
+		rule:       `No exec.Command("xcrun", ...) or exec.Command("idb", ...) outside the simulator package`,
+		useInstead: "internal/simulator",
+		allowed: func(relPath string) bool {
+			return withinDir(relPath, "internal/simulator")
+		},
+	},
+	{
+		name:       "idb",
+		rule:       `No exec.Command("xcrun", ...) or exec.Command("idb", ...) outside the simulator package`,
+		useInstead: "internal/simulator",
+		allowed: func(relPath string) bool {
+			return withinDir(relPath, "internal/simulator")
+		},
+	},
 }
 
 // withinDir reports whether relPath (slash-agnostic) lives under dir
