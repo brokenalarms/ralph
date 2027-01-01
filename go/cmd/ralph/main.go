@@ -421,6 +421,7 @@ func initTaskBackend(cfg config.Config, promptsDir, ralphDir string, log *loggin
 		ProjectDir: cfg.ProjectDir,
 		PromptsDir: promptsDir,
 		RalphDir:   ralphDir,
+		Actor:      config.LoopAssignee,
 	}
 	if err := bd.Init(); err != nil {
 		return nil, fmt.Errorf("bd is required but unavailable: %w", err)
