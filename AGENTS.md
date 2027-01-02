@@ -13,6 +13,7 @@
 - **Agent completion** is the structured result the agent returns when it ends its turn (`--json-schema`), read from the first `result` event in the raw log that carries one; ralph stops the agent process as soon as it sees it. There are no completion signal files.
 - **Signal files** (feedback, stop): user commands (`ralph stop`, `ralph feedback`).
 - **state.json**: orchestrator-internal state that persists across iterations (iteration count, last task, test results). If it's not agent↔orchestrator communication, it goes in state.json.
+- **loop.log and raw.log**: diagnostics for ralph itself. Beyond the orchestrator reading the agent's structured completion out of raw.log, no agent prompt, startup context or task-manager step reads them as context for project work; anything a later session must act on travels through a verdict, state.json or the bead.
 
 # Build
 - `go/cmd/ralph/prompts/` is the source of truth for prompt templates, embedded into the binary via `//go:embed`. Edit them directly — no copy step needed.
