@@ -535,10 +535,11 @@ forbids — a parallel solution that bypasses the mandated architecture. That
 defect is invisible to a diff-scoped, per-AC check.
 
 **What this audit is not:** a per-AC re-verification of the diff. The loop's own
-verifier already ran diff-vs-AC before the bead closed — re-doing it here
-duplicates that pass and still misses the spec-conformance defect above, because
-a bead can satisfy every AC against its diff and still violate the governing
-spec. Do not re-verify each acceptance criterion against the diff as an audit
+verifier already checked the diff against the AC, the bead's Reuse section and
+its governing spec before the bead closed, one bead at a time. What it cannot
+see is drift that only shows across several beads — each one fitting on its
+own while together they build a parallel structure — and that is this audit's
+job. Do not re-verify each acceptance criterion against the diff as an audit
 pass. It is also not a reconciliation that "tasks and PRs line up": that a bead
 is closed, a merge commit exists, or the PR is green is mechanical
 reconciliation the user can do without you. Do not produce that.

@@ -1,1 +1,1 @@
-This is a suggestion about reuse, sent back once. Take it if it makes the code simpler. If the code is better as it is, say why in a comment beside it. Commit either way.
+This is a suggestion about reuse or about how the change fits the project, sent back once. Take it if it makes the code simpler or easier to find. If the code is better as it is, say why in a comment beside it. Commit either way.

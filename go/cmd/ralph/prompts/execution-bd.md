@@ -34,6 +34,7 @@ ISSUE: <what is wrong and why>
 FIX: <what you will do to fix it>
 REUSE: <the closest existing code, and whether you will use it, make it generic, pull out a shared part or keep apart, and why>
 ```
+If the task has a **Reuse:** section, start REUSE from it: check the code it names is as described, and say where you will depart from it and why. The verifier checks your diff against that section.
 Include this in your reflection as well, before the learnings section.
 
 ## Rules

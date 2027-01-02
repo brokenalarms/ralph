@@ -111,7 +111,7 @@ type verdictKind string
 const (
 	verdictApprove verdictKind = "approve"
 	verdictReject  verdictKind = "reject"
-	// verdictRevise is a judgement call on reuse. It sends the work back once
+	// verdictRevise is a judgement call on reuse or fit. It sends the work back once
 	// and never blocks it after that.
 	verdictRevise verdictKind = "revise"
 )
