@@ -151,7 +151,7 @@ type testCheck struct {
 func (c testCheck) name() string { return "tests" }
 
 func (c testCheck) evaluate(ctx context.Context) checkOutcome {
-	result, _ := c.l.verifier.RunTests(ctx, c.workDir)
+	result, _ := c.l.verifier.RunTests(ctx, c.workDir, c.l.git.ChangedFilesFromBase())
 	if c.outcome != nil {
 		*c.outcome = verify.OutcomeOf(result)
 	}
@@ -490,7 +490,7 @@ func (l *Loop) runSimpleVerifyCompletion(ctx context.Context, headBefore string)
 		l.logger.Emit(logging.Opts{Domain: logging.Git}, "No new commits this iteration, but prior-iteration commits found ahead of origin/%s — proceeding", baseBranch)
 	}
 
-	testResult, _ := l.verifier.RunTests(ctx, workDir)
+	testResult, _ := l.verifier.RunTests(ctx, workDir, l.git.ChangedFilesFromBase())
 	if testResult.ScriptMissing {
 		l.logger.Emit(logging.Opts{Level: logging.Warn}, "No verify command — skipping test verification. Add npm script \"ralph:verify\", Make target ralph-verify, or verify = in .ralph/config.toml for stronger guarantees.")
 		return true, ""

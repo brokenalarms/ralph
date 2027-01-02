@@ -379,11 +379,11 @@ func TestVerifier_RunTests_CachesGreenTreeHash(t *testing.T) {
 
 	v := New(Config{}, logging.NewWithWriter(io.Discard), nil, nil)
 
-	result1, _ := v.RunTests(context.Background(), dir)
+	result1, _ := v.RunTests(context.Background(), dir, nil)
 	if !result1.Passed {
 		t.Fatalf("expected first run to pass, got: %+v", result1)
 	}
-	result2, _ := v.RunTests(context.Background(), dir)
+	result2, _ := v.RunTests(context.Background(), dir, nil)
 	if !result2.Passed {
 		t.Fatalf("expected second (cached) run to pass, got: %+v", result2)
 	}
@@ -404,9 +404,9 @@ func TestVerifier_RunTests_CacheHit_EmitsDistinctLogLine(t *testing.T) {
 	var buf bytes.Buffer
 	v := New(Config{}, logging.NewWithWriter(&buf), nil, nil)
 
-	v.RunTests(context.Background(), dir)
+	v.RunTests(context.Background(), dir, nil)
 	buf.Reset()
-	v.RunTests(context.Background(), dir)
+	v.RunTests(context.Background(), dir, nil)
 
 	if !strings.Contains(buf.String(), "Tests cached: tree") {
 		t.Errorf("expected a distinct cache-hit log line, got: %s", buf.String())
@@ -422,7 +422,7 @@ func TestVerifier_RunTests_TreeChanged_RunsAgain(t *testing.T) {
 	initGitRepoForCache(t, dir)
 
 	v := New(Config{}, logging.NewWithWriter(io.Discard), nil, nil)
-	v.RunTests(context.Background(), dir)
+	v.RunTests(context.Background(), dir, nil)
 
 	if err := os.WriteFile(filepath.Join(dir, "extra.txt"), []byte("data"), 0o644); err != nil {
 		t.Fatalf("write extra.txt: %v", err)
@@ -430,7 +430,7 @@ func TestVerifier_RunTests_TreeChanged_RunsAgain(t *testing.T) {
 	gitRun(t, dir, "add", "-A")
 	gitRun(t, dir, "commit", "-m", "second commit")
 
-	v.RunTests(context.Background(), dir)
+	v.RunTests(context.Background(), dir, nil)
 
 	if got := countLines(t, counterFile); got != 2 {
 		t.Fatalf("expected 2 real invocations after the tree changed, got %d", got)
@@ -446,13 +446,13 @@ func TestVerifier_RunTests_DirtyWorktree_RunsAgain(t *testing.T) {
 	initGitRepoForCache(t, dir)
 
 	v := New(Config{}, logging.NewWithWriter(io.Discard), nil, nil)
-	v.RunTests(context.Background(), dir)
+	v.RunTests(context.Background(), dir, nil)
 
 	if err := os.WriteFile(filepath.Join(dir, "untracked.txt"), []byte("data"), 0o644); err != nil {
 		t.Fatalf("write untracked.txt: %v", err)
 	}
 
-	v.RunTests(context.Background(), dir)
+	v.RunTests(context.Background(), dir, nil)
 
 	if got := countLines(t, counterFile); got != 2 {
 		t.Fatalf("expected 2 real invocations when the worktree is dirty, got %d", got)
@@ -471,7 +471,7 @@ func TestVerifier_RunTests_WorktreeCleanCheckErrors_TreeMatches_RunsAgain(t *tes
 	initGitRepoForCache(t, dir)
 
 	v := New(Config{}, logging.NewWithWriter(io.Discard), nil, nil)
-	result1, _ := v.RunTests(context.Background(), dir)
+	result1, _ := v.RunTests(context.Background(), dir, nil)
 	if !result1.Passed {
 		t.Fatalf("expected first run to pass, got: %+v", result1)
 	}
@@ -480,7 +480,7 @@ func TestVerifier_RunTests_WorktreeCleanCheckErrors_TreeMatches_RunsAgain(t *tes
 		t.Fatalf("corrupt .git/index: %v", err)
 	}
 
-	result2, _ := v.RunTests(context.Background(), dir)
+	result2, _ := v.RunTests(context.Background(), dir, nil)
 	if !result2.Passed {
 		t.Fatalf("expected second run to still pass (test command re-run for real), got: %+v", result2)
 	}
@@ -505,11 +505,11 @@ func TestVerifier_RunTests_FailingRun_DoesNotCache(t *testing.T) {
 
 	v := New(Config{}, logging.NewWithWriter(io.Discard), nil, nil)
 
-	result1, _ := v.RunTests(context.Background(), dir)
+	result1, _ := v.RunTests(context.Background(), dir, nil)
 	if result1.Passed {
 		t.Fatal("expected first run to fail")
 	}
-	result2, _ := v.RunTests(context.Background(), dir)
+	result2, _ := v.RunTests(context.Background(), dir, nil)
 	if result2.Passed {
 		t.Fatal("expected second run to fail for real too — a failing run must not populate the cache")
 	}
@@ -528,7 +528,7 @@ func TestVerifier_RunTests_CacheKeyIsTreeHashNotCommitSHA(t *testing.T) {
 	initGitRepoForCache(t, dir)
 
 	v := New(Config{}, logging.NewWithWriter(io.Discard), nil, nil)
-	v.RunTests(context.Background(), dir)
+	v.RunTests(context.Background(), dir, nil)
 
 	firstSHA := headSHA(t, dir)
 	gitRun(t, dir, "commit", "--allow-empty", "-m", "empty commit, same tree")
@@ -537,7 +537,7 @@ func TestVerifier_RunTests_CacheKeyIsTreeHashNotCommitSHA(t *testing.T) {
 		t.Fatal("expected the empty commit to produce a new commit SHA")
 	}
 
-	result2, _ := v.RunTests(context.Background(), dir)
+	result2, _ := v.RunTests(context.Background(), dir, nil)
 	if !result2.Passed {
 		t.Fatalf("expected a cache hit despite the new commit SHA (same tree), got: %+v", result2)
 	}
@@ -557,7 +557,7 @@ func TestVerifier_RunBaselineTests_GreenRun_WritesCache(t *testing.T) {
 	v := New(Config{}, logging.NewWithWriter(io.Discard), nil, nil)
 	v.RunBaselineTests(BaselineInput{Ctx: context.Background(), WorkDir: dir})
 
-	result, _ := v.RunTests(context.Background(), dir)
+	result, _ := v.RunTests(context.Background(), dir, nil)
 	if !result.Passed {
 		t.Fatalf("expected a cache hit after a green RunBaselineTests run, got: %+v", result)
 	}
@@ -660,7 +660,7 @@ func TestVerifier_SeedGreenCache_EnablesHitWithoutPriorRunInThisInstance(t *test
 	v := New(Config{}, logging.NewWithWriter(io.Discard), nil, nil)
 	v.SeedGreenCache(dir, tree)
 
-	result, _ := v.RunTests(context.Background(), dir)
+	result, _ := v.RunTests(context.Background(), dir, nil)
 	if !result.Passed {
 		t.Fatalf("expected a cache hit from the seeded cache, got: %+v", result)
 	}
@@ -683,7 +683,7 @@ func TestVerifier_GreenCache_ReturnsDirAndTreeAfterGreenRun(t *testing.T) {
 		t.Fatalf("expected empty cache before any run, got dir=%q tree=%q", gotDir, gotTree)
 	}
 
-	v.RunTests(context.Background(), dir)
+	v.RunTests(context.Background(), dir, nil)
 
 	gotDir, gotTree := v.GreenCache()
 	if gotDir != dir {
@@ -789,7 +789,7 @@ func TestVerifier_HeartbeatNamesLatestOutputLine(t *testing.T) {
 	var buf bytes.Buffer
 	v := New(Config{}, logging.NewWithWriter(&buf), nil, nil)
 
-	result, _ := v.RunTests(context.Background(), dir)
+	result, _ := v.RunTests(context.Background(), dir, nil)
 
 	if !result.Passed {
 		t.Fatalf("expected the verify command to pass, got: %+v", result)

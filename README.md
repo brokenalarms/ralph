@@ -132,6 +132,10 @@ qos_clamp = "utility"
 
 Run `ralph loop --help` to see all available options and their corresponding config keys.
 
+### What the verify command is told
+
+Each time the verify command (`verify =`, npm script `ralph:verify` or Make target `ralph-verify`) checks the agent's work, including reruns after a fix agent, it gets `CHANGED_FILES`. That's the files the task branch changes against the branch it will merge into (the parent branch when stacked), one path per line, committed or not. A command can read it to run only the checks those files need. Two runs leave `CHANGED_FILES` unset, so they check everything: the baseline at the start of each task, and the pre-merge run when a repository has no CI. A command that ignores the variable behaves as before.
+
 ### Keeping build output between tasks
 
 By default every task gets a new worktree, so ignored build folders are lost and each task's first check compiles everything from nothing. `keep_build_dirs` names folders, relative to the project root, whose contents carry from one task to the next within a run:

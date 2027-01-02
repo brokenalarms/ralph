@@ -719,6 +719,7 @@ func (s *stubRepo) HeadRev() string {
 func (s *stubRepo) HasDiff() bool                                   { return s.cfg.HasDiff }
 func (s *stubRepo) HasUncommittedChanges() bool                     { return s.cfg.HasUncommitted }
 func (s *stubRepo) ChangedFiles(_, _ string) []string               { return s.cfg.ChangedFiles }
+func (s *stubRepo) ChangedFilesFromBase() []string                  { return s.cfg.ChangedFiles }
 func (s *stubRepo) DiffStatRange(_, _ string) string                { return s.cfg.DiffStat }
 func (s *stubRepo) DiffFull(_, _ string) string                     { return s.cfg.DiffFullResult }
 func (s *stubRepo) DiffFromBase() string                            { return s.cfg.DiffFromBaseResult }
