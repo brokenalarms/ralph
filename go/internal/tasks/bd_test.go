@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -346,47 +345,6 @@ func TestBD_CloseTask(t *testing.T) {
 	}
 	if !closed {
 		t.Error("expected close to be called for verified task")
-	}
-}
-
-// Proves: a verifier follow-up is filed as a bead the task manager owns, marked
-// so it can be found for triage, and linked back to the bead it was noticed in.
-func TestBD_FileFollowUp_CreatesLinkedTaskManagerBead(t *testing.T) {
-	var createArgs []string
-	runner := func(_ context.Context, dir string, args ...string) (string, error) {
-		if len(args) > 0 && args[0] == "create" {
-			createArgs = args
-		}
-		return "", nil
-	}
-	b := setupBD(t, runner)
-
-	err := b.FileFollowUp(FollowUp{SourceID: "ralph-abc", Title: "Stored data needs a correction", Detail: "phones keep the old field"})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	flag := func(name string) string {
-		i := slices.Index(createArgs, name)
-		if i < 0 || i+1 >= len(createArgs) {
-			return ""
-		}
-		return createArgs[i+1]
-	}
-	if len(createArgs) < 2 || createArgs[1] != "Stored data needs a correction" {
-		t.Errorf("create args = %v, want the follow-up title", createArgs)
-	}
-	if got := flag("--assignee"); got != config.TaskAssignee {
-		t.Errorf("--assignee = %q, want %q", got, config.TaskAssignee)
-	}
-	if got := flag("--labels"); got != ReviewFollowUpLabel {
-		t.Errorf("--labels = %q, want %q", got, ReviewFollowUpLabel)
-	}
-	if got := flag("--deps"); got != "discovered-from:ralph-abc" {
-		t.Errorf("--deps = %q, want discovered-from:ralph-abc", got)
-	}
-	if got := flag("--description"); !strings.Contains(got, "phones keep the old field") || !strings.Contains(got, "ralph-abc") {
-		t.Errorf("--description = %q, want the detail and the source bead", got)
 	}
 }
 

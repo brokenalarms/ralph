@@ -40,7 +40,6 @@ type StubBackend struct {
 	OpenWithExternalRefErr error                           // when non-nil, ListOpenWithExternalRef returns this error
 	ExternalRefs           []tasks.ExternalRefInfo         // returned by ListExternalRefs
 	ExternalRefsErr        error                           // when non-nil, ListExternalRefs returns this error
-	FiledFollowUps         []tasks.FollowUp                // every follow-up passed to FileFollowUp, in order
 }
 
 func (s *StubBackend) Init() error { return nil }
@@ -65,10 +64,6 @@ func (s *StubBackend) SkipTask(id string, reason tasks.SkipReason, detail string
 	s.SkippedTask = id
 	s.SkipReason = string(reason)
 	s.SkipDetail = detail
-	return nil
-}
-func (s *StubBackend) FileFollowUp(f tasks.FollowUp) error {
-	s.FiledFollowUps = append(s.FiledFollowUps, f)
 	return nil
 }
 func (s *StubBackend) SetResumeTaskID(id string) {

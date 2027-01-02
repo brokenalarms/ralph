@@ -7,14 +7,6 @@ import (
 )
 
 // TaskInfo holds the result of a GetNextTaskInfo call.
-// FollowUp is a problem the verifier noticed while reviewing SourceID that
-// the change did not cause and should not fix.
-type FollowUp struct {
-	SourceID string
-	Title    string
-	Detail   string
-}
-
 type TaskInfo struct {
 	ID       string
 	Title    string
@@ -108,10 +100,6 @@ type Backend interface {
 
 	// CloseTask marks a task as complete.
 	CloseTask(id string, reason string) error
-
-	// FileFollowUp records a problem the verifier noticed outside the change
-	// it reviewed as a new bead for the task manager to triage.
-	FileFollowUp(f FollowUp) error
 
 	// SkipTask reassigns the bead to config.TaskAssignee with status=open,
 	// removing it from the loop's bd ready --assignee=ralph-loop inbox.

@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -171,51 +170,6 @@ func TestOnSignal_LLMRevise_SendsBackOnceThenAccepts(t *testing.T) {
 	}
 	if fixRuns != 1 {
 		t.Errorf("agent runs = %d, want the suggestion sent back exactly once", fixRuns)
-	}
-}
-
-// A problem the verifier noticed outside the change becomes a bead linked to
-// the verified one instead of a line in the log that nobody acts on, and it
-// never holds up the work it was noticed in.
-func TestOnSignal_LLMApprove_FilesFollowUps(t *testing.T) {
-	dir, st := setupTestDir(t)
-	ralphDir := filepath.Join(dir, ".ralph")
-	promptsDir := filepath.Join(dir, "prompts")
-	os.MkdirAll(promptsDir, 0o755)
-	os.WriteFile(filepath.Join(promptsDir, "verify-review.md"), []byte("test {{DIFF}}"), 0o644)
-
-	gm := git.NewStub(git.StubRepoConfig{ProjectDir: dir, WorkDir: dir, DiffFullResult: "+ stub diff"})
-	cfg := Config{
-		Dirs:          workctx.WorkContext{ProjectDir: dir, WorkDir: dir, RalphDir: ralphDir, PromptsDir: promptsDir},
-		MaxIterations: 5,
-		CallsPerHour:  80,
-	}
-	backend := &testutil.StubBackend{Remaining: 1, Total: 1, Description: "test task"}
-	logger := logging.NewWithWriter(io.Discard)
-	l := New(cfg, Modules{
-		State:       st,
-		Git:         gm,
-		TaskBackend: backend,
-		Logger:      logger,
-		Verifier: newTestVerifier(t, cfg, logger, verifierTestStubs{
-			querier: &stubQuerier{fn: func(ctx context.Context, workDir, prompt, model string) (string, error) {
-				return `{"verdict":"approve","reason":"criteria met","follow_ups":[{"title":"Stored data needs a correction","detail":"phones keep the old field"}]}`, nil
-			}},
-		}),
-	})
-
-	verified, skipReason := l.runVerifyPipeline(verifyPipelineInput{
-		ctx: context.Background(), headBefore: "abc123",
-		workDir: dir, rawLogPath: filepath.Join(ralphDir, "raw.log"),
-		taskID: "test-follow-up", nextTask: "Follow-up test",
-	})
-
-	if !verified || skipReason != "" {
-		t.Fatalf("verified = %v, skipReason = %q, want the work accepted", verified, skipReason)
-	}
-	want := []tasks.FollowUp{{SourceID: "test-follow-up", Title: "Stored data needs a correction", Detail: "phones keep the old field"}}
-	if !slices.Equal(backend.FiledFollowUps, want) {
-		t.Errorf("filed follow-ups = %+v, want %+v", backend.FiledFollowUps, want)
 	}
 }
 

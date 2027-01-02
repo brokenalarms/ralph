@@ -33,9 +33,6 @@ If no acceptance criteria are listed above, evaluate the diff against the task d
 8. **Project rules** — The project's CLAUDE.md, and the files it imports such as AGENTS.md, are in your context. A diff that breaks a rule they state is a rejection, whether or not a criterion mentions it: quote the rule and name the line that breaks it. This is not a note to pass on.
 9. **Saved test data** — A diff that edits saved expected data — fixtures, golden files, snapshots, recorded responses — so that an existing test keeps passing is a rejection, unless the task asks for that data to change. Changing what the test expects hides the behaviour change it was written to catch. Name the file and the test that reads it.
 
-## Follow-ups
-Anything you notice that this diff did not cause, and that this task should not fix — a problem already in the code it touches, a rule broken elsewhere, a data migration the project will need — goes in `follow_ups`, one entry each, with a short title and a detail that names the file and symbol so someone arriving cold can act on it. Each becomes an issue for triage. It never changes your verdict: a problem this diff caused, or a rule it breaks, is a rejection, not a follow-up. Leave `follow_ups` out when there is nothing to add.
-
 If the diff is truncated, judge based on what you CAN see. Do not reject solely because the diff is truncated — if the visible portion satisfies the criteria, accept it.
 
 The diff may contain changes from other tasks in the same PR. Ignore unrelated changes — only evaluate whether the task's requirements are met.

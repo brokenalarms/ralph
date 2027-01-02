@@ -140,15 +140,6 @@ permission: create them owned and echo them through "The one release gate".
 Hands-on fixes and re-releasing a skipped bead wait for the user's go-ahead
 (`yes` / `no` / or an amended instruction).
 
-**Verifier follow-ups (non-blocking):** open beads labelled `review-follow-up`
-are raw notes the verifier filed about problems it saw outside the change it
-approved, each linked `discovered-from` that bead. They carry no model and no
-acceptance criteria and are never released as they stand. List them in the
-startup summary, then triage each like any reported issue: verify the claim
-against the code, then either rewrite it into a proper bead (whole description,
-AC, model; drop the label) and echo it through "The one release gate", or close
-it with the reason it does not hold.
-
 **Merged-but-open close check (non-blocking):** At launch ralph has already
 closed every open bead — regardless of assignee — whose PR merged, and reports
 the outcome in the pre-loaded `$ closed-merged` block. When the block is absent
