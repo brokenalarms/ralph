@@ -130,7 +130,7 @@ created in aid of a spec under `docs/specs/` or an overarching multi-bead
 refactor, its description must state which spec file and section (or which
 refactor/epic) the bead advances. This reference is agent-relevant context,
 not project-management metadata: the executing agent gets the architectural
-intent it cannot infer from an isolated bead, and the recent-closure audit's
+intent it cannot infer from an isolated bead, and the closure audit's
 wider-context conformance check consumes the pointer to find the governing
 spec instead of re-deriving governance by grepping `docs/specs/` after the
 fact. Labels, dependencies, priority, and type still stay out of the
@@ -138,12 +138,43 @@ description (see "Project-management metadata does not belong in the
 description"); the spec/section reference is different — it is the
 architectural frame the agent works against, so it belongs in the prose.
 
-The loop and verifier check work against the bead; this step is the only
-gate that checks the bead against the architecture.
+The verifier checks the diff against the spec the description names, but only
+this step checks the bead itself against the architecture: a bead that encodes
+a deviation gets built and verified as written.
+
+### Fit it with the open beads
+
+Each bead is checked against the code and the specs; it must also be checked
+against the other open work. A new bead can widen, narrow, or belong inside one
+that is already pending, and two beads can each set out to build or reshape the
+same function, component or rule. Left unchecked, they reach the loop
+separately, get built twice, or collide in the same files.
+
+Before the release gate for any bead you create or rewrite, list the open beads
+of both assignees, `in_progress` included, and find any that change the same
+function, component, rule, file or user-facing behavior. Judge by what the work
+changes, not by words in the titles. For each overlap, take one action:
+
+- **Same work:** don't create the new bead. Fold what it adds into the existing
+  one by rewriting that bead's whole description and acceptance criteria
+  (see "Updating beads"), reclaiming it first if it is released (see "Bead
+  ownership").
+- **It widens or narrows a pending bead:** rewrite the pending bead so it says
+  what is wanted now, or replace it with the new bead and close it with reason
+  "superseded by <id>".
+- **Both build or reshape the same thing, as separate work:** add a dependency
+  so one builds the shared piece and the other uses it, and say in each
+  description which bead owns it.
+- **They only share a file:** leave them independent.
+- **The pending bead is `in_progress` or `phase=implementing`:** never edit it.
+  Create the new bead with a dependency on it.
+
+A bead rewritten this way goes through "The one release gate" like a new one.
+The echo names the open beads you checked and what you did with each, or says
+"no overlap with open beads".
 
 ### Creating beads
 
-Before creating a bead, search for an existing one (`bd search <keywords>`).
 If you find a closed bead covering the same area, create a new bead that
 references the original (see "Never reopen a closed bead" in "Updating beads").
 
@@ -222,7 +253,7 @@ before you ran `bd create`). Without one of those, end the turn at the echo and
 release in a later turn.
 
 There is no batch create-and-release. Every bead in a multi-bead plan, and every
-corrective bead filed during a recent-closure audit, is echoed and approved on
+corrective bead filed during a closure audit, is echoed and approved on
 its own. "The plan is fully filed" or "the audit is closed out" is not a release
 instruction.
 
@@ -556,7 +587,7 @@ The governing-spec reference is not project-management metadata and does
 belong in the description (see "Spec-conformance check"): naming the
 `docs/specs/` file and section — or the overarching refactor — a bead
 advances is architectural intent the executing agent works against, and the
-recent-closure audit's wider-context conformance check reads it as its
+closure audit reads it to find the governing spec for its
 bead-level governance pointer. Labels, dependencies, priority, and type stay
 out of the prose; the spec/section reference stays in.
 
@@ -579,10 +610,26 @@ reasoning about *why*. Include:
 ### Concrete task patterns
 
 - Name the specific function/method to change, not a vague goal
-- Search for existing code that answers the question or comes close. Name it and
-  where it lives, and say whether to use it, make it generic, pull out a shared
-  part or keep the new code apart. If nothing is close, say where the new
-  code's single home is. The agent reuses what the bead names
+- Write a **Reuse:** section in every bead that changes code. It is the one full
+  search the work gets: the agent builds from it and the verifier checks the
+  diff against it, so both work from the project around the change and not
+  only the bead's own criteria. Search by what the code does as well as by
+  name, private functions included, and write:
+  - the existing code that answers the question or comes close, where it lives,
+    and which step of the reuse guide below applies. Name it as the home for
+    the question, not as a fixed thing to call: when it doesn't cover this
+    case, say what varies here that it holds fixed, so the agent widens it
+    into a parameter any caller can pass, rather than wrapping it
+  - code nearby that answers the same question another way and should move
+    onto the one home as part of this work, because this work touches it
+  - if nothing is close: what you searched, and where the new code's single
+    home is
+
+  Beads that change only prompts, docs or config leave it out.
+
+  The reuse guide, which the agent and the verifier also work from:
+
+  {{REUSE_GUIDE}}
 - List the current dependencies (what fields/methods the function accesses)
 - Show the target function signature with explicit parameters where applicable
 - Specify what the call site looks like after the change
@@ -619,6 +666,13 @@ Anti-patterns:
   ("don't assemble X manually"). Negative constraints leave room for creative
   compliance — the agent may satisfy the letter while missing the intent. When
   an existing helper or pattern should be used, name it explicitly in the AC.
+- Every use, widening or consolidation in the **Reuse:** section gets its own
+  criterion naming the symbol to use and, for a consolidation, the copy that
+  must no longer exist — e.g. "`formatElapsed` in `timefmt.go` formats both
+  durations; `heartbeatAge` no longer exists". State which code answers the
+  question and what must be gone, not the widened signature, so the agent can
+  choose the parameter that fits. This is how the request is done,
+  not scope added to it, so it does not break the rule against extra AC above.
 - When a task inserts, reorders, or adds a step in a sequence of events (e.g.
   the iteration lifecycle: branch setup → agent run → signal → Ship → verify →
   merge → close), include an AC requiring that at least one integration test

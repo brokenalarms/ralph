@@ -104,9 +104,14 @@ Nothing is left open; each decision below is implemented by the bead named.
   iteration; a sonnet/opus first pass made every verification slower.
   Escalation gives a stronger second opinion when haiku rejects. Overridable
   in `.ralph/config.toml`. — ralph-tfnk
-- **The verifier refuses a clear copy and only suggests on reuse.** Whether to
-  make a function generic, split it or keep two apart is a judgement, so the
-  `revise` verdict sends the work back once and then lets it pass.
+- **Whatever the verifier notices goes back to the agent, never to the log
+  alone.** A diff that ignores the bead's Reuse section, or breaks a rule its
+  governing spec or the project's CLAUDE.md states, is refused: the acceptance
+  criteria are the floor, not the whole review. Nits, existing problems in
+  touched code, and judgement calls on reuse or fit get `revise`, which sends
+  the work back once and then lets it pass, since the fix loop makes them
+  cheap to act on before merge. Problems outside the diff's reach are left to
+  the audit; the verifier files nothing for later.
 - **Bead sizing no longer rests on context compaction.** With a
   1,000,000-token window, overflow is rarely the limit. Every bead pays a
   fixed cost (cold agent context, verifier pass, PR, CI, merge), so edits to

@@ -294,6 +294,19 @@ func TestBuildTaskManagerPrompt(t *testing.T) {
 	assertNoPlaceholdersFrom(t, result, dir, "task-manager.md", "bead-creation.md")
 }
 
+// Proves: the task manager, which writes each bead's Reuse section, works
+// from the same reuse guide as the agent that builds it and the verifier that
+// checks it, so the bead names a home to widen in the guide's own terms.
+func TestBuildTaskManagerPrompt_IncludesReuseGuide(t *testing.T) {
+	dir := promptsDir(t)
+	result, err := BuildTaskManagerPrompt(TaskManagerPromptInput{PromptsDir: dir, ProjectDir: "/proj", WorkDir: "/proj/.ralph/worktrees/session", RalphDir: "/proj/.ralph"})
+	if err != nil {
+		t.Fatalf("BuildTaskManagerPrompt error: %v", err)
+	}
+
+	assertIncludesFragment(t, result, dir, "reuse-guide.md")
+}
+
 // Proves: BuildTaskManagerPrompt injects pre-loaded startup context into the
 // prompt so the task manager can present the summary without running commands.
 func TestBuildTaskManagerPrompt_InjectsStartupContext(t *testing.T) {
@@ -400,8 +413,12 @@ func TestBuildReviewPrompt_IncludesQualityGuidelines(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BuildReviewPrompt error: %v", err)
 	}
-	if !strings.Contains(review, readPromptFile(t, dir, "bead-creation.md")) {
-		t.Error("review prompt should include bead-creation.md verbatim")
+	beadCreation, err := WithReuseGuide(dir, readPromptFile(t, dir, "bead-creation.md"))
+	if err != nil {
+		t.Fatalf("WithReuseGuide error: %v", err)
+	}
+	if !strings.Contains(review, beadCreation) {
+		t.Error("review prompt should include bead-creation.md, with the reuse guide filled in, intact")
 	}
 }
 

@@ -113,15 +113,16 @@ func TestPreloadTaskContext_SkipsFailedSection(t *testing.T) {
 	}
 }
 
-// Proves: preloadTaskContext appends a "$ audit-window" block listing
-// unaudited ralph-loop closures from the last 72 hours, computed
-// deterministically in Go rather than left to the session to recompute.
-func TestPreloadTaskContext_AppendsAuditWindowWhenUnauditedClosuresExist(t *testing.T) {
+// Proves: once the closure audit is due — here because the oldest unaudited
+// loop closure has waited past the age threshold — preloadTaskContext adds a
+// "$ audit-due" block listing every unaudited loop closure, old and new, so
+// the task manager runs the audit without anyone asking for it.
+func TestPreloadTaskContext_AppendsAuditDueWhenThresholdReached(t *testing.T) {
 	now := time.Now()
 	backend := &testutil.StubBackend{
 		ClosedTasks: []tasks.ClosedTaskInfo{
 			{ID: "ralph-abc", Title: "Fix the thing", Assignee: config.LoopAssignee, ClosedAt: now.Add(-1 * time.Hour)},
-			{ID: "ralph-old", Title: "Too old", Assignee: config.LoopAssignee, ClosedAt: now.Add(-73 * time.Hour)},
+			{ID: "ralph-old", Title: "Waited long", Assignee: config.LoopAssignee, ClosedAt: now.Add(-tasks.AuditDueAge - time.Hour)},
 			{ID: "ralph-self", Title: "Self work", Assignee: config.TaskAssignee, ClosedAt: now.Add(-1 * time.Hour)},
 		},
 	}
@@ -129,34 +130,39 @@ func TestPreloadTaskContext_AppendsAuditWindowWhenUnauditedClosuresExist(t *test
 
 	got := preloadTaskContext(backend, taskStartupChecks{}, log)
 
-	if !strings.Contains(got, "$ audit-window") {
-		t.Fatalf("expected an audit-window section, got %q", got)
+	if !strings.Contains(got, "$ audit-due") {
+		t.Fatalf("expected an audit-due section, got %q", got)
 	}
-	if !strings.Contains(got, "ralph-abc") {
-		t.Errorf("expected ralph-abc in audit-window section, got %q", got)
+	if !strings.Contains(got, "ralph-abc") || !strings.Contains(got, "ralph-old") {
+		t.Errorf("expected both unaudited loop closures listed, got %q", got)
 	}
-	if strings.Contains(got, "ralph-old") || strings.Contains(got, "ralph-self") {
-		t.Errorf("expected stale/self-work closures excluded, got %q", got)
+	if strings.Contains(got, "ralph-self") {
+		t.Errorf("expected self-work closures excluded, got %q", got)
 	}
 }
 
-// Proves: preloadTaskContext omits the "$ audit-window" block entirely when
-// no unaudited closures exist, so the task-manager prompt stays silent.
-func TestPreloadTaskContext_OmitsAuditWindowWhenEmpty(t *testing.T) {
-	backend := &testutil.StubBackend{}
+// Proves: below both thresholds preloadTaskContext leaves the audit out, so
+// the task manager neither runs nor mentions it until there is enough to
+// look at together.
+func TestPreloadTaskContext_OmitsAuditDueBelowThresholds(t *testing.T) {
+	backend := &testutil.StubBackend{
+		ClosedTasks: []tasks.ClosedTaskInfo{
+			{ID: "ralph-abc", Title: "Fix the thing", Assignee: config.LoopAssignee, ClosedAt: time.Now().Add(-1 * time.Hour)},
+		},
+	}
 	log := logging.NewWithWriter(io.Discard)
 
 	got := preloadTaskContext(backend, taskStartupChecks{}, log)
 
-	if strings.Contains(got, "audit-window") {
-		t.Errorf("expected no audit-window section, got %q", got)
+	if strings.Contains(got, "audit-due") {
+		t.Errorf("expected no audit-due section, got %q", got)
 	}
 }
 
 // Proves: preloadTaskContext logs a Warn-level message when ListClosed
 // errors (e.g. a malformed bd JSON response), rather than silently skipping
-// the audit-window block with no trace — and that bd list/ready sections
-// are still included since only the audit-window block is affected.
+// the audit-due block with no trace — and that bd list/ready sections
+// are still included since only the audit-due block is affected.
 func TestPreloadTaskContext_WarnsWhenListClosedErrors(t *testing.T) {
 	var buf strings.Builder
 	backend := &testutil.StubBackend{
@@ -171,8 +177,8 @@ func TestPreloadTaskContext_WarnsWhenListClosedErrors(t *testing.T) {
 	if !strings.Contains(buf.String(), "bd unavailable") {
 		t.Errorf("expected Warn log to mention the ListClosed error, got log output %q", buf.String())
 	}
-	if strings.Contains(got, "audit-window") {
-		t.Errorf("expected no audit-window section, got %q", got)
+	if strings.Contains(got, "audit-due") {
+		t.Errorf("expected no audit-due section, got %q", got)
 	}
 	if !strings.Contains(got, "$ bd list\nralph-abc: fix the thing") || !strings.Contains(got, "$ bd ready\nralph-xyz: ready task") {
 		t.Errorf("expected bd list/ready sections unaffected, got %q", got)

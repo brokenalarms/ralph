@@ -1430,7 +1430,7 @@ func TestBD_ListClosed_QueriesWithNoLimitAndParsesFields(t *testing.T) {
 // strings. Both an int-metadata bead and a plain string-metadata bead must
 // come through, with the int value converted to its string form ("1", not
 // "1e+00" or a swallowed-error empty result), and the int-valued bead must
-// still flow through UnauditedClosures when it's unstamped, in-window, and
+// still flow through UnauditedClosures when it's unstamped and
 // loop-assigned.
 func TestBD_ListClosed_DecodesIntAndStringMetadataValues(t *testing.T) {
 	runner := func(_ context.Context, dir string, args ...string) (string, error) {
@@ -1468,8 +1468,7 @@ func TestBD_ListClosed_DecodesIntAndStringMetadataValues(t *testing.T) {
 		t.Errorf("strBead.Metadata[audited] = %q, want %q", strBead.Metadata["audited"], "1720180800")
 	}
 
-	now := time.Date(2026, 7, 8, 0, 0, 0, 0, time.UTC)
-	unaudited := UnauditedClosures(closed, "ralph-loop", now, AuditWindow)
+	unaudited := UnauditedClosures(closed, "ralph-loop")
 	found := false
 	for _, u := range unaudited {
 		if u.ID == "ralph-int" {
@@ -1477,14 +1476,14 @@ func TestBD_ListClosed_DecodesIntAndStringMetadataValues(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Errorf("expected ralph-int (unstamped, in-window, loop-assigned) in UnauditedClosures, got %+v", unaudited)
+		t.Errorf("expected ralph-int (unstamped, loop-assigned) in UnauditedClosures, got %+v", unaudited)
 	}
 }
 
 // Proves: ListClosed propagates the json.Unmarshal error to the caller
 // instead of swallowing it as "return nil, nil" — a malformed closed-list
 // response must surface as a real error so preloadTaskContext can warn
-// instead of silently omitting the audit-window block.
+// instead of silently omitting the audit-due block.
 func TestBD_ListClosed_PropagatesUnmarshalError(t *testing.T) {
 	runner := func(_ context.Context, dir string, args ...string) (string, error) {
 		return `not valid json`, nil

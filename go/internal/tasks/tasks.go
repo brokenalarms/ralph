@@ -219,39 +219,57 @@ type Backend interface {
 	Label() string
 }
 
-// AuditWindow is the recent-closure audit lookback: how far back from now a
-// closed bead is still eligible to appear in the audit-window prompt block.
-const AuditWindow = 72 * time.Hour
+// AuditedKey is the metadata key the closure audit stamps on each bead it
+// covered, with the time it ran.
+const AuditedKey = "audited"
 
-// UnauditedClosures filters closed to the beads the recent-closure audit
-// should surface: assigned to assignee, closed within window of now, and not
-// yet carrying the "audited" metadata key. closed is expected to be the
-// complete, untruncated closed-bead set (see ListClosed) — this function
-// applies no result-count limit of its own.
+// The closure audit is due once either threshold is reached: enough loop
+// closures have piled up to look at together, or the oldest has waited long
+// enough that drift may be building on it.
+const (
+	AuditDueClosures = 10
+	AuditDueAge      = 7 * 24 * time.Hour
+)
+
+func audited(c ClosedTaskInfo) bool {
+	_, ok := c.Metadata[AuditedKey]
+	return ok
+}
+
+// AuditDue reports whether the unaudited closures have reached either audit
+// threshold as of now.
+func AuditDue(unaudited []ClosedTaskInfo, now time.Time) bool {
+	oldestAllowed := now.Add(-AuditDueAge)
+	due := len(unaudited) >= AuditDueClosures
+	for _, c := range unaudited {
+		due = due || c.ClosedAt.Before(oldestAllowed)
+	}
+	return due
+}
+
+// UnauditedClosures filters closed to the beads the closure audit has not yet
+// covered: assigned to assignee and not stamped audited, however long ago
+// they closed. closed is expected to be the complete, untruncated closed-bead
+// set (see ListClosed) — this function applies no result-count limit of its
+// own.
 //
 // The audit floor is derived from the data, not any file: among the
-// assignee+window-matching beads that carry the "audited" metadata key, the
-// minimum ClosedAt is the floor. Unstamped beads closed before that floor
-// predate the audited scheme's cutover and are treated as already handled.
-// With no stamped bead in the window there is no floor and every unstamped
-// in-window closure surfaces, unchanged from prior behavior.
-func UnauditedClosures(closed []ClosedTaskInfo, assignee string, now time.Time, window time.Duration) []ClosedTaskInfo {
-	cutoff := now.Add(-window)
-
-	var inWindow []ClosedTaskInfo
+// assignee-matching beads that were audited, the minimum ClosedAt is the
+// floor. Unstamped beads closed before that floor predate the audited
+// scheme's cutover and are treated as already handled. With no stamped bead
+// there is no floor and every unstamped closure surfaces.
+func UnauditedClosures(closed []ClosedTaskInfo, assignee string) []ClosedTaskInfo {
+	var matching []ClosedTaskInfo
 	for _, c := range closed {
 		if c.Assignee != assignee {
 			continue
 		}
-		if c.ClosedAt.Before(cutoff) {
-			continue
-		}
-		inWindow = append(inWindow, c)
+		matching = append(matching, c)
 	}
 
 	var floor time.Time
-	for _, c := range inWindow {
-		if _, audited := c.Metadata["audited"]; !audited {
+	for _, c := range matching {
+		if !audited(c) {
 			continue
 		}
 		if floor.IsZero() || c.ClosedAt.Before(floor) {
@@ -260,8 +278,8 @@ func UnauditedClosures(closed []ClosedTaskInfo, assignee string, now time.Time, 
 	}
 
 	var result []ClosedTaskInfo
-	for _, c := range inWindow {
-		if _, audited := c.Metadata["audited"]; audited {
+	for _, c := range matching {
+		if audited(c) {
 			continue
 		}
 		if !floor.IsZero() && c.ClosedAt.Before(floor) {

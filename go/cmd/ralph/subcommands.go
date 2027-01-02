@@ -738,12 +738,9 @@ func preloadTaskContext(backend tasks.Backend, checks taskStartupChecks, log *lo
 
 	closedList, closedErr := backend.ListClosed()
 	if closedErr != nil {
-		log.Emit(logging.Opts{Level: logging.Warn}, "bd list closed failed, skipping audit-window: %v", closedErr)
-	} else {
-		unaudited := tasks.UnauditedClosures(closedList, config.LoopAssignee, time.Now(), tasks.AuditWindow)
-		if len(unaudited) > 0 {
-			parts = append(parts, formatAuditWindow(unaudited))
-		}
+		log.Emit(logging.Opts{Level: logging.Warn}, "bd list closed failed, skipping audit-due: %v", closedErr)
+	} else if unaudited := tasks.UnauditedClosures(closedList, config.LoopAssignee); tasks.AuditDue(unaudited, time.Now()) {
+		parts = append(parts, formatAuditDue(unaudited))
 	}
 
 	openOwned, ownedErr := backend.ListOpenByAssignee(config.TaskAssignee)
@@ -765,16 +762,16 @@ func preloadTaskContext(backend tasks.Backend, checks taskStartupChecks, log *lo
 	return strings.Join(parts, "\n\n")
 }
 
-// formatAuditWindow renders the unaudited-closure set as the "$ audit-window"
-// startup context block the task-manager prompt reads to surface the
-// recent-closure audit prompt without recomputing the window itself.
-func formatAuditWindow(unaudited []tasks.ClosedTaskInfo) string {
+// formatAuditDue renders the unaudited loop closures as the "$ audit-due"
+// startup context block. It is emitted only once the audit is due, and the
+// task-manager prompt runs the closure audit whenever it is present.
+func formatAuditDue(unaudited []tasks.ClosedTaskInfo) string {
 	lines := make([]string, 0, len(unaudited)+1)
-	lines = append(lines, fmt.Sprintf("%d unaudited loop closures (72h window):", len(unaudited)))
+	lines = append(lines, fmt.Sprintf("%d loop closures since the last audit:", len(unaudited)))
 	for _, c := range unaudited {
 		lines = append(lines, fmt.Sprintf("%s  %s  %s", c.ID, c.ClosedAt.Format(time.RFC3339), c.Title))
 	}
-	return "$ audit-window\n" + strings.Join(lines, "\n")
+	return "$ audit-due\n" + strings.Join(lines, "\n")
 }
 
 // formatSkippedBeads renders the skipped-bead triage list as the
