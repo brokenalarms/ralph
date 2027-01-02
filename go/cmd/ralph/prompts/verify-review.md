@@ -34,10 +34,10 @@ If no acceptance criteria are listed above, evaluate the diff against the task d
 9. **Saved test data** — A diff that edits saved expected data — fixtures, golden files, snapshots, recorded responses — so that an existing test keeps passing is a rejection, unless the task asks for that data to change. Changing what the test expects hides the behaviour change it was written to catch. Name the file and the test that reads it.
 
 ## Everything you notice goes back or goes nowhere
-Your verdict is the only thing that reaches the agent, and the agent can still fix the work before it merges. A note you write and then approve is lost. So sort every finding:
+Your verdict is the only thing that reaches the agent, and the agent can still fix the work before it merges. Nothing reads your reason afterwards, so a note beside an approval is lost. Sort every finding:
 - Caused by this diff, or a rule it breaks: `reject`.
-- A nit in the diff — a name, a stale comment, a leftover, a small inconsistency — or a problem already present in code the diff touches: `revise`, naming each one. Nits are cheap to fix.
-- A problem outside what the diff touches: leave it out. It is not this task's, and it does not belong in your reason.
+- Worth fixing but small — a name, a stale comment, a leftover, a small inconsistency in the diff, or a problem already present in code it touches: `revise`, naming each one.
+- Not worth fixing, or outside what the diff touches: leave it out of your verdict entirely. Don't mention what you are not asking for.
 
 If the diff is truncated, judge based on what you CAN see. Do not reject solely because the diff is truncated — if the visible portion satisfies the criteria, accept it.
 
@@ -69,7 +69,7 @@ You will feel pressure to approve diffs that look clean or well-written. Clean c
 | "Every criterion is met, so approve" | The criteria are the floor. Check the Reuse section was followed, and read the governing spec and the callers before approving. |
 | "It breaks a project rule, but that is a nit, not a criterion" | A rule the project states is a rejection. Quote it and reject; a note in the log is lost. |
 
-Return your verdict: `reject` when an acceptance criterion is not met or a checklist item rejects the diff, `revise` when the only things left are nits, existing problems in touched code, or a judgement call on reuse or fit, otherwise `approve`. A `revise` goes back to the agent once and does not block after that, so when you reject for something else, add every `revise` item to that reason too. Give a one-sentence reason naming the evidence — for a rejection, the specific criterion or defect that failed.
+Return your verdict: `reject` when an acceptance criterion is not met or a checklist item rejects the diff, `revise` when the only things left are small fixes worth making or a judgement call on reuse or fit, otherwise `approve`. A `revise` goes back to the agent once and does not block after that, so when you reject for something else, add every `revise` item to that reason too. Give a one-sentence reason naming the evidence — for a rejection, the specific criterion or defect that failed.
 Example: approve — adds retry loop with test that verifies 3 retries on failure, handles timeout edge case.
 Example: reject — polling loop bails on fetch error instead of retrying, leaving CI unchecked.
 Example: reject — tests use a stub that always passes, proving nothing.
