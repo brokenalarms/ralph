@@ -87,6 +87,10 @@ type Config struct {
 	ReviewModel                string
 	PostTask                   string
 	Verify                     string
+	// KeepBuildDirs names folders, relative to the worktree root, that survive
+	// from one task's worktree into the next task's within one run, so build
+	// output is reused instead of rebuilt from nothing.
+	KeepBuildDirs []string
 	Notify                     bool
 	CIPollTimeout              time.Duration
 	CIMaxWait                  time.Duration
@@ -348,6 +352,21 @@ func requireArg(args []string, i int) (string, error) {
 
 // parseDuration parses a duration string. Accepts Go duration format (e.g.
 // "10m", "30s") or bare integers interpreted as seconds.
+// parseStringList reads a config.toml list value: a TOML array such as
+// [".build", "build"], or a bare comma-separated list. Empty entries are dropped.
+func parseStringList(s string) []string {
+	s = strings.TrimSpace(s)
+	s = strings.TrimSuffix(strings.TrimPrefix(s, "["), "]")
+	var out []string
+	for _, item := range strings.Split(s, ",") {
+		item = strings.Trim(strings.TrimSpace(item), `"'`)
+		if item != "" {
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
 func parseDuration(s string) (time.Duration, error) {
 	d, err := time.ParseDuration(s)
 	if err != nil {

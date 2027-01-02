@@ -8,7 +8,7 @@ import (
 )
 
 // TestConfigIsDataOnly parses git.go and verifies that Config contains
-// only data fields (strings, durations, bools) plus the Logger (Rule 5
+// only data fields (strings, string lists, durations, bools) plus the Logger (Rule 5
 // exception). Fails if an interface, func, or module type is added to
 // Config — preventing regression to the old pattern where GitHub,
 // StateStore, PrePusher, and Runner were injected via Config.
@@ -21,6 +21,7 @@ func TestConfigIsDataOnly(t *testing.T) {
 
 	allowedTypes := map[string]bool{
 		"string":        true,
+		"[]string":      true,
 		"bool":          true,
 		"time.Duration": true,
 		"Log":           true, // Rule 5 exception: logger

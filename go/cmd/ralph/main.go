@@ -175,6 +175,7 @@ func runMain(cfg config.Config, dirs workctx.WorkContext, scriptPath string, arg
 		AdminMergeOnCIInfraFailure:  cfg.AdminMergeOnCIInfraFailure,
 		ConfigVerify:                cfg.Verify,
 		TestIdleTimeout:             cfg.TestIdleTimeout,
+		KeepBuildDirs:               cfg.KeepBuildDirs,
 	})
 
 	// Leftover-PR check — must run before any branch setup (gm.Init below)

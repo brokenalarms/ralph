@@ -1381,3 +1381,20 @@ func TestModelShortName(t *testing.T) {
 	}
 }
 
+
+// keep_build_dirs is written as a TOML array in config.toml; the loop needs
+// each folder name on its own, quotes and brackets stripped, or no folder
+// would match and every task would build from nothing.
+func TestLoadConfigFileReadsKeepBuildDirsList(t *testing.T) {
+	dir := t.TempDir()
+	tomlPath := filepath.Join(dir, "config.toml")
+	os.WriteFile(tomlPath, []byte("keep_build_dirs = [\".build\", \"build\"]  # Xcode output\n"), 0o644)
+
+	cfg, _ := Parse(nil)
+	if err := cfg.LoadConfigFile(tomlPath); err != nil {
+		t.Fatalf("LoadConfigFile: %v", err)
+	}
+	if len(cfg.KeepBuildDirs) != 2 || cfg.KeepBuildDirs[0] != ".build" || cfg.KeepBuildDirs[1] != "build" {
+		t.Errorf("KeepBuildDirs = %q, want [.build build]", cfg.KeepBuildDirs)
+	}
+}

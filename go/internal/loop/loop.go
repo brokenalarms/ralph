@@ -311,6 +311,7 @@ type Loop struct {
 	reviewersDetected       bool
 	skipStreakReason        tasks.SkipReason // reason of the most recent skip in the current unbroken run of consecutive skips; reset once a task succeeds
 	taskEnded               bool             // the current task finished, so its worktree must go; an interrupted task never sets this and keeps its worktree for resume
+	worktreeIdle            bool             // the worktree was reused for the next task and holds no task's work yet; it goes when the loop exits
 	consecutivePollFailures int              // consecutive task-poll errors; reset on any successful poll
 	firstPollFailureAt      time.Time        // when the current unbroken run of poll failures began; zero when polling is healthy
 	pollFailureNotified     bool             // guards the one-shot notification so a long outage notifies once, not once per retry
@@ -834,6 +835,7 @@ iterLoop:
 		st.runIteration++
 		iteration++
 		st.currentTaskID = task.id
+		l.worktreeIdle = false
 
 		// Retry counters are local variables inside runVerifyPipeline, so
 		// they are naturally scoped per-iteration — no reset needed.
@@ -960,6 +962,10 @@ iterLoop:
 	}
 
 	l.finishEndedTask(st)
+	if l.worktreeIdle {
+		l.teardownWorktree()
+		l.worktreeIdle = false
+	}
 
 	// Catch-all: if the loop exited due to Ctrl-C and a task was in-flight,
 	// set phase=interrupted so the task manager sees it as safe to update.

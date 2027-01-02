@@ -132,6 +132,21 @@ qos_clamp = "utility"
 
 Run `ralph loop --help` to see all available options and their corresponding config keys.
 
+### Keeping build output between tasks
+
+By default every task gets a new worktree, so ignored build folders are lost and each task's first check compiles everything from nothing. `keep_build_dirs` names folders, relative to the project root, whose contents carry from one task to the next within a run:
+
+```toml
+keep_build_dirs = [".build", "build"]
+```
+
+When a task ships (merged, or its PR opened), the loop keeps its worktree instead of removing it. It moves the worktree to a fresh branch at the base, then removes every commit, tracked change, untracked file and ignored file except the listed folders. The next task starts from exactly the base, with the listed build output still in place.
+
+- Name only build output. A dependency folder such as `node_modules` is better left out: a kept copy can be out of date after a lockfile change.
+- Each entry matches that folder at the project root only (`build` keeps `build/` but not `src/build/`).
+- A new run still builds from nothing. When the loop exits, including on Ctrl-C, a worktree waiting between tasks is removed. Only an interrupted task's worktree stays, for `--resume`, as before. The cache never takes more than one worktree's worth of disk space.
+- Skipped tasks and `ralph task` sessions are unaffected: a skipped task's worktree is removed, and the next task builds from nothing.
+
 ### Spend cap and fallback models
 
 Both are opt-in. `max_budget_usd` (or `--max-budget-usd`) is passed to every non-interactive claude run as its dollar cap; a negative or non-numeric value is rejected at startup. `fallback_model` (or `--fallback-model`) is a comma-separated list of models claude falls back to when the main model is busy or unavailable; interactive sessions receive it too.

@@ -260,8 +260,7 @@ func (l *Loop) runAftermath(ctx context.Context, task taskContext, haveOut bool,
 	}
 	l.git.TagTaskEnd(task.id)
 	if out.merged || out.prNumber > 0 {
-		l.teardownWorktree()
-		st.worktreeNeedsSetup = true
+		l.recycleOrTeardownWorktree(ctx, st)
 	}
 	l.state.WriteRunBranch("")
 	st.currentTaskID = ""

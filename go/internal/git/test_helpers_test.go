@@ -179,6 +179,7 @@ func newRepoForTest(cfg Config, gh gitHub, opts ...repoTestOpt) *repo {
 		adminMergeOnCIInfraFailure:  cfg.AdminMergeOnCIInfraFailure,
 		configVerify:                cfg.ConfigVerify,
 		testIdleTimeout:                 cfg.TestIdleTimeout,
+		keepBuildDirs:               cfg.KeepBuildDirs,
 		github:                      gh,
 		runner:                      tc.runner,
 		state:                       tc.state,

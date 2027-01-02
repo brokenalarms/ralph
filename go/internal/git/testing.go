@@ -614,6 +614,7 @@ func NewForTest(cfg Config, ghCfg StubGitHubConfig) Ops {
 		codeRabbitTimeout:           cfg.CodeRabbitTimeout,
 		configVerify:                cfg.ConfigVerify,
 		testIdleTimeout:                 cfg.TestIdleTimeout,
+		keepBuildDirs:               cfg.KeepBuildDirs,
 		github:                      newStubGitHub(ghCfg),
 		state:                       newStateStore(cfg.RalphDir),
 	}
@@ -955,6 +956,10 @@ func (s *stubRepo) CheckBranchNamespaceSquat(_ context.Context) error {
 
 // RemoveWorktree records the call; there is no real worktree to remove.
 func (s *stubRepo) RemoveWorktree() { s.removeWorktreeCalls++ }
+
+// RecycleWorktree reports false: the stub keeps no build folders, so callers
+// take the RemoveWorktree path.
+func (s *stubRepo) RecycleWorktree(_ context.Context) bool { return false }
 
 func (s *stubRepo) RemoveWorktreeForBranch(branch string) {
 	s.removeWorktreeForBranchCalls++
