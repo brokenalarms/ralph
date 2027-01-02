@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/brokenalarms/ralph/internal/logging"
+	"github.com/brokenalarms/ralph/internal/tasks"
 	"github.com/brokenalarms/ralph/internal/verifier"
 	"github.com/brokenalarms/ralph/internal/verify"
 )
@@ -300,9 +301,25 @@ func (c llmVerifyCheck) evaluate(ctx context.Context) checkOutcome {
 		return checkOutcome{Abort: true}
 	}
 	if llmResult.Passed {
+		c.l.fileFollowUps(c.p.taskID, llmResult.FollowUps)
 		return checkOutcome{Passed: true}
 	}
 	return checkOutcome{Passed: false, Failure: llmResult.Details}
+}
+
+// fileFollowUps files each problem the verifier noticed outside the change as
+// a bead for the task manager. Only the passing verdict's follow-ups are
+// filed, so a note repeated across attempts is filed once. A failed filing
+// never fails verification.
+func (l *Loop) fileFollowUps(taskID string, followUps []verify.FollowUp) {
+	for _, f := range followUps {
+		err := l.taskBackend.FileFollowUp(tasks.FollowUp{SourceID: taskID, Title: f.Title, Detail: f.Detail})
+		if err != nil {
+			l.logger.Emit(logging.Opts{Domain: logging.Beads, Level: logging.Warn}, "Failed to file verifier follow-up %q from %s: %v", f.Title, taskID, err)
+			continue
+		}
+		l.logger.Emit(logging.Opts{Domain: logging.Beads}, "Filed verifier follow-up from %s: %s", taskID, f.Title)
+	}
 }
 
 // llmVerifyFixPlan builds the fixPlan for the "LLM rejects or tests fail;

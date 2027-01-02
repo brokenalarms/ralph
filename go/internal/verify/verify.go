@@ -55,6 +55,15 @@ type Result struct {
 	Details      string
 	Command      string // the command that was run (e.g. "npm run ralph:verify")
 	Dir          string // the directory the command ran in
+	// FollowUps are problems the LLM verifier noticed that the change did not
+	// cause and should not fix. They never affect Passed.
+	FollowUps []FollowUp
+}
+
+// FollowUp is one problem the LLM verifier noticed outside the change.
+type FollowUp struct {
+	Title  string `json:"title"`
+	Detail string `json:"detail"`
 }
 
 // TestOutcome is what the orchestrator's own run of the project's test

@@ -671,6 +671,24 @@ func (b *BD) CloseTask(id string, reason string) error {
 	return nil
 }
 
+// ReviewFollowUpLabel marks a bead filed from a verifier follow-up, so the
+// task manager can find the ones still waiting for triage.
+const ReviewFollowUpLabel = "review-follow-up"
+
+// FileFollowUp creates a bead owned by the task manager for a problem the
+// verifier noticed while reviewing f.SourceID, linked back to that bead.
+func (b *BD) FileFollowUp(f FollowUp) error {
+	description := f.Detail + "\n\nRaised by the verifier while reviewing " + f.SourceID + "."
+	_, err := b.write("create", f.Title,
+		"--type", "task",
+		"--assignee", config.TaskAssignee,
+		"--labels", ReviewFollowUpLabel,
+		"--deps", "discovered-from:"+f.SourceID,
+		"--description", description,
+	)
+	return err
+}
+
 func firstNonEmptyLine(s string) string {
 	for _, line := range strings.Split(s, "\n") {
 		if line = strings.TrimSpace(line); line != "" {

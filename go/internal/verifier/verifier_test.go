@@ -226,6 +226,24 @@ func TestVerifier_LLMVerify_ReviseSendsWorkBackOnce(t *testing.T) {
 	}
 }
 
+// A problem the reviewer notices outside the change rides along with its
+// verdict rather than being lost in the reason text, so the orchestrator can
+// file it; it never turns an approval into a rejection.
+func TestVerifier_LLMVerify_CarriesFollowUps(t *testing.T) {
+	approve := `{"verdict":"approve","reason":"criteria met","follow_ups":[{"title":"Fixture gained aimed line","detail":"workout-before-spec-59.json has \"aimed\": [] which CLAUDE.md forbids"}]}`
+	v := newTestVerifierWithPrompts(t, reviewPromptsDir(t), newStubQuerier(approve))
+
+	got, _ := v.LLMVerify(LLMVerifyOpts{Ctx: context.Background(), Diff: "+ some diff", Attempt: 1})
+
+	if !got.Passed {
+		t.Fatalf("Passed = false, want the approval kept: %+v", got)
+	}
+	want := []verify.FollowUp{{Title: "Fixture gained aimed line", Detail: `workout-before-spec-59.json has "aimed": [] which CLAUDE.md forbids`}}
+	if !slices.Equal(got.FollowUps, want) {
+		t.Errorf("FollowUps = %+v, want %+v", got.FollowUps, want)
+	}
+}
+
 // Both kinds of LLM verification can search the project. A diff review needs it
 // to notice that the diff repeats code that already exists, which the diff
 // alone cannot show; a no-code-needed check needs it to confirm the claim.

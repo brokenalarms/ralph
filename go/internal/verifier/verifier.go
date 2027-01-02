@@ -104,7 +104,7 @@ type Querier interface {
 }
 
 // verdictSchema is the --json-schema every LLM verification query is given.
-const verdictSchema = `{"type":"object","properties":{"verdict":{"type":"string","enum":["approve","revise","reject"]},"reason":{"type":"string"}},"required":["verdict","reason"],"additionalProperties":false}`
+const verdictSchema = `{"type":"object","properties":{"verdict":{"type":"string","enum":["approve","revise","reject"]},"reason":{"type":"string"},"follow_ups":{"type":"array","items":{"type":"object","properties":{"title":{"type":"string"},"detail":{"type":"string"}},"required":["title","detail"],"additionalProperties":false}}},"required":["verdict","reason"],"additionalProperties":false}`
 
 type verdictKind string
 
@@ -117,11 +117,13 @@ const (
 )
 
 type verdict struct {
-	Verdict verdictKind `json:"verdict"`
-	Reason  string      `json:"reason"`
+	Verdict   verdictKind       `json:"verdict"`
+	Reason    string            `json:"reason"`
+	FollowUps []verify.FollowUp `json:"follow_ups"`
 }
 
-// decodeVerdict maps the verifier's structured output onto a Result. A revise
+// decodeVerdict maps the verifier's structured output onto a Result, carrying
+// its follow-ups whatever the verdict. A revise
 // verdict fails the first attempt, so the agent sees the suggestion, and passes
 // any later one, because the agent has then had its say. ok is
 // false when the output does not decode or names an unknown verdict.
@@ -130,6 +132,12 @@ func (v *Verifier) decodeVerdict(raw json.RawMessage, attempt int) (verify.Resul
 	if err := json.Unmarshal(raw, &answer); err != nil {
 		return verify.Result{}, false
 	}
+	result, ok := v.resultFor(answer, attempt)
+	result.FollowUps = answer.FollowUps
+	return result, ok
+}
+
+func (v *Verifier) resultFor(answer verdict, attempt int) (verify.Result, bool) {
 	reason := strings.TrimSpace(answer.Reason)
 	switch answer.Verdict {
 	case verdictApprove:
