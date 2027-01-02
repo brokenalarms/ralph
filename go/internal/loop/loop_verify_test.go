@@ -173,7 +173,9 @@ func TestOnSignal_LLMRevise_SendsBackOnceThenAccepts(t *testing.T) {
 	}
 }
 
-// First LLM verification attempt uses haiku; subsequent attempts escalate to sonnet.
+// With no models configured, every verification attempt runs on sonnet: it is
+// the minimum model ralph uses, because the verifier reads the governing spec
+// and the callers of changed code, not only the diff.
 func TestOnSignal_LLMVerify_ModelEscalation(t *testing.T) {
 	dir, st := setupTestDir(t)
 	ralphDir := filepath.Join(dir, ".ralph")
@@ -223,8 +225,8 @@ func TestOnSignal_LLMVerify_ModelEscalation(t *testing.T) {
 	if len(modelsUsed) != 3 {
 		t.Fatalf("expected 3 LLM calls, got %d", len(modelsUsed))
 	}
-	if modelsUsed[0] != verify.ModelHaiku {
-		t.Errorf("attempt 1: expected %s (haiku), got %s", verify.ModelHaiku, modelsUsed[0])
+	if modelsUsed[0] != verify.ModelSonnet {
+		t.Errorf("attempt 1: expected %s, got %s", verify.ModelSonnet, modelsUsed[0])
 	}
 	if modelsUsed[1] != verify.ModelSonnet {
 		t.Errorf("attempt 2: expected %s (sonnet escalation), got %s", verify.ModelSonnet, modelsUsed[1])

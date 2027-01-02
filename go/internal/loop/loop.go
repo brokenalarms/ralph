@@ -174,7 +174,7 @@ type Config struct {
 	WorkingModelSource    string
 	Version               string
 	Verify                string // when non-empty, used as the verify command instead of detecting ralph:verify scripts
-	VerifyModel           string // model for the first LLM verification attempt; defaults to haiku
+	VerifyModel           string // model for the first LLM verification attempt; defaults to sonnet
 	VerifyEscalationModel string // model for subsequent LLM verification attempts; defaults to sonnet
 	FixModel              string // model for fix agents, from attempt 1; defaults to opus
 

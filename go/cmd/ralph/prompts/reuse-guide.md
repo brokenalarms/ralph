@@ -7,6 +7,6 @@ Finding something close calls for a judgement, not a yes or no. Compare the ques
 
 Shared code is not fixed. A helper beside it that adapts its input or output for one caller, or a wrapper that adds the case it lacks, is a second home for the same question; widen the shared code instead.
 
-Widen along what varies, not by who is asking. Name the new parameter for the thing that varies — what to measure, which list to search, how to format — so this case and the next one like it work without touching the function again. A parameter named for a caller or a mode, such as `forDrills` or `isSettings`, only switches behaviours.
+Write it so any module can call it the same way: stateless, knowing nothing of who calls it, and taking what varies as arguments — data, or a function when what varies is behaviour. Name each parameter for the thing that varies — what to measure, which list to search, how to format. This is about the shape of the code, not about features nobody has asked for. A parameter named for a caller or a mode, such as `forDrills` or `isSettings`, only switches behaviours.
 
 Making it generic has gone wrong when the new parameter only switches between two behaviours, when options pile up, or when the callers become harder to follow. That usually means step 3 or 4. Similar lines alone are not a duplicate.

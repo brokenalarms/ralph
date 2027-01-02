@@ -619,7 +619,7 @@ reasoning about *why*. Include:
     and which step of the reuse guide below applies. Name it as the home for
     the question, not as a fixed thing to call: when it doesn't cover this
     case, say what varies here that it holds fixed, so the agent widens it
-    along that — for this case and the next like it — rather than wrapping it
+    into a parameter any caller can pass, rather than wrapping it
   - code nearby that answers the same question another way and should move
     onto the one home as part of this work, because this work touches it
   - if nothing is close: what you searched, and where the new code's single
