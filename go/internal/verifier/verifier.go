@@ -213,7 +213,7 @@ func (v *Verifier) RunTests(ctx context.Context, dir string) (verify.Result, tim
 		return verify.Result{Passed: true, Reason: "cached: tree " + tree + " already green"}, 0
 	}
 
-	v.logger.Emit(logging.Opts{Domain: logging.Test}, "Running test suite...")
+	v.logger.Emit(logging.Opts{Domain: logging.Test}, "Running verify command...")
 
 	result, elapsed := v.runTestSuite(ctx, dir)
 
@@ -221,9 +221,9 @@ func (v *Verifier) RunTests(ctx context.Context, dir string) (verify.Result, tim
 	case result.ScriptMissing:
 		v.logger.Emit(logging.Opts{Domain: logging.Test, Level: logging.Error}, "ralph:verify script not found — cannot verify")
 	case result.Passed:
-		v.logger.Emit(logging.Opts{Domain: logging.Test}, "Tests passed (%s)", elapsed)
+		v.logger.Emit(logging.Opts{Domain: logging.Test}, "Verify command passed (%s)", elapsed)
 	default:
-		v.logger.Emit(logging.Opts{Domain: logging.Test, Level: logging.Warn}, "Tests failed (%s): %s", elapsed, result.Reason)
+		v.logger.Emit(logging.Opts{Domain: logging.Test, Level: logging.Warn}, "Verify command failed (%s): %s", elapsed, result.Reason)
 	}
 
 	return result, elapsed
@@ -237,6 +237,7 @@ func (v *Verifier) RunTests(ctx context.Context, dir string) (verify.Result, tim
 // log wording differs.
 func (v *Verifier) runTestSuite(ctx context.Context, dir string) (verify.Result, time.Duration) {
 	start := time.Now()
+	progress := &verify.Progress{}
 	done := make(chan struct{})
 	defer close(done)
 
@@ -249,17 +250,38 @@ func (v *Verifier) runTestSuite(ctx context.Context, dir string) (verify.Result,
 				return
 			case <-ticker.C:
 				v.logger.Emit(logging.Opts{Domain: logging.Test},
-					"Tests still running... (%s elapsed)", formatHeartbeatElapsed(time.Since(start)))
+					"Verify command still running... (%s elapsed)%s", formatHeartbeatElapsed(time.Since(start)), latestOutputSuffix(progress.Latest()))
 			}
 		}
 	}()
 
-	result := verify.RunTests(ctx, v.cfg.TestIdleTimeout, v.cfg.ConfigVerify, dir)
+	result := verify.RunTests(ctx, verify.RunTestsOpts{
+		IdleTimeout:  v.cfg.TestIdleTimeout,
+		ConfigVerify: v.cfg.ConfigVerify,
+		Dirs:         []string{dir},
+		Progress:     progress,
+	})
 	elapsed := time.Since(start).Truncate(time.Millisecond)
 	if result.Passed {
 		v.recordGreenCache(dir)
 	}
 	return result, elapsed
+}
+
+// latestOutputMaxLen caps the output line a heartbeat repeats, so a long
+// compiler command line never floods the log.
+const latestOutputMaxLen = 120
+
+// latestOutputSuffix formats the verify command's latest output line for the
+// heartbeat, so a long run shows whether it is building or testing.
+func latestOutputSuffix(line string) string {
+	if line == "" {
+		return ""
+	}
+	if r := []rune(line); len(r) > latestOutputMaxLen {
+		line = string(r[:latestOutputMaxLen]) + "…"
+	}
+	return " — last output: " + line
 }
 
 // checkGreenCache reports whether dir's current tree hash matches the last
@@ -646,9 +668,9 @@ func (v *Verifier) RunBaselineTests(in BaselineInput) BaselineResult {
 			}
 		}
 		command := tc.Cmd + " " + strings.Join(tc.Args, " ")
-		v.logger.Emit(logging.Opts{Domain: logging.Test}, "Running test suite: %s (from %s in %s)", command, source, tc.Dir)
+		v.logger.Emit(logging.Opts{Domain: logging.Test}, "Running verify command: %s (from %s in %s)", command, source, tc.Dir)
 	} else {
-		v.logger.Emit(logging.Opts{Domain: logging.Test}, "Running baseline test suite...")
+		v.logger.Emit(logging.Opts{Domain: logging.Test}, "Running baseline verify command...")
 	}
 
 	result, elapsed := v.runTestSuite(in.Ctx, in.WorkDir)
@@ -656,7 +678,7 @@ func (v *Verifier) RunBaselineTests(in BaselineInput) BaselineResult {
 	out.TestElapsed = elapsed
 
 	if result.Passed {
-		v.logger.Emit(logging.Opts{Domain: logging.Test, Level: logging.Success}, "Baseline tests: passed (%s, %s)", result.Command, out.TestElapsed)
+		v.logger.Emit(logging.Opts{Domain: logging.Test, Level: logging.Success}, "Baseline verify command: passed (%s, %s)", result.Command, out.TestElapsed)
 		out.Message += "\n" + v.statusFragment("status-tests-pass.md")
 	} else if result.ScriptMissing {
 		v.logger.Emit(logging.Opts{Domain: logging.Test, Level: logging.Error}, "ralph:verify script not found — skipping test suite")
@@ -665,7 +687,7 @@ func (v *Verifier) RunBaselineTests(in BaselineInput) BaselineResult {
 		if cmdInfo == "" {
 			cmdInfo = "unknown command"
 		}
-		v.logger.Emit(logging.Opts{Domain: logging.Test, Level: logging.Warn}, "Baseline tests: failures detected (%s, %s, %s)", cmdInfo, result.Reason, out.TestElapsed)
+		v.logger.Emit(logging.Opts{Domain: logging.Test, Level: logging.Warn}, "Baseline verify command: failures detected (%s, %s, %s)", cmdInfo, result.Reason, out.TestElapsed)
 		out.Message += "\n" + v.statusFragment("status-tests-failing.md")
 		if result.Details != "" {
 			details := result.Details

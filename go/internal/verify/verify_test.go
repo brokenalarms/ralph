@@ -153,7 +153,7 @@ func TestDetectTestCommand_MakefileTestTargetIgnored(t *testing.T) {
 func TestRunTests_ConfigVerifyOverride(t *testing.T) {
 	dir := t.TempDir() // no ralph:verify script
 
-	result := RunTests(context.Background(), 5*time.Minute, "true", dir)
+	result := RunTests(context.Background(), RunTestsOpts{IdleTimeout: 5*time.Minute, ConfigVerify: "true", Dirs: []string{dir}})
 	if !result.Passed {
 		t.Errorf("expected pass with configVerify=true, got: %s", result.Reason)
 	}
@@ -171,7 +171,7 @@ func TestRunTests_PassingTests(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "Makefile"), []byte("ralph-verify:\n\ttrue\n"), 0o644)
 
-	result := RunTests(context.Background(), 5*time.Minute, "", dir)
+	result := RunTests(context.Background(), RunTestsOpts{IdleTimeout: 5*time.Minute, ConfigVerify: "", Dirs: []string{dir}})
 	if !result.Passed {
 		t.Errorf("expected tests to pass, got: %s", result.Reason)
 	}
@@ -201,7 +201,7 @@ func TestRunTests_Timeout(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "Makefile"), []byte("ralph-verify:\n\tsleep 1\n"), 0o644)
 
-	result := RunTests(context.Background(), 50*time.Millisecond, "", dir)
+	result := RunTests(context.Background(), RunTestsOpts{IdleTimeout: 50*time.Millisecond, ConfigVerify: "", Dirs: []string{dir}})
 	if result.Passed {
 		t.Error("expected tests to fail when timeout expires")
 	}
@@ -226,7 +226,7 @@ func TestRunTests_TimeoutKillsGrandchildren(t *testing.T) {
 	), 0o644)
 
 	start := time.Now()
-	result := RunTests(context.Background(), 200*time.Millisecond, "", dir)
+	result := RunTests(context.Background(), RunTestsOpts{IdleTimeout: 200*time.Millisecond, ConfigVerify: "", Dirs: []string{dir}})
 	elapsed := time.Since(start)
 
 	if result.Passed {
@@ -246,7 +246,7 @@ func TestRunTests_CancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	result := RunTests(ctx, 5*time.Minute, "", dir)
+	result := RunTests(ctx, RunTestsOpts{IdleTimeout: 5*time.Minute, ConfigVerify: "", Dirs: []string{dir}})
 	if result.Passed {
 		t.Error("expected tests to fail with cancelled context")
 	}
@@ -258,7 +258,7 @@ func TestRunTests_FailingTests(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "Makefile"), []byte("ralph-verify:\n\tfalse\n"), 0o644)
 
-	result := RunTests(context.Background(), 5*time.Minute, "", dir)
+	result := RunTests(context.Background(), RunTestsOpts{IdleTimeout: 5*time.Minute, ConfigVerify: "", Dirs: []string{dir}})
 	if result.Passed {
 		t.Error("expected tests to fail")
 	}
@@ -274,7 +274,7 @@ func TestRunTests_NoTestRunner(t *testing.T) {
 	// so callers can distinguish configuration errors from test failures.
 	dir := t.TempDir()
 
-	result := RunTests(context.Background(), 5*time.Minute, "", dir)
+	result := RunTests(context.Background(), RunTestsOpts{IdleTimeout: 5*time.Minute, ConfigVerify: "", Dirs: []string{dir}})
 	if result.Passed {
 		t.Error("expected failure when no ralph:verify script found")
 	}
@@ -430,7 +430,7 @@ func TestLastNLines_ShortInput(t *testing.T) {
 // filterFailures strips passing "ok" package lines from go test output,
 // keeping only FAIL lines and error details visible in compile check logs.
 func TestTestTracker_TimeoutSummary(t *testing.T) {
-	tracker := newTestTracker()
+	tracker := newTestTracker(nil)
 	lines := []string{
 		"=== RUN   TestAlpha",
 		"--- PASS: TestAlpha (0.01s)",
@@ -774,7 +774,7 @@ func TestRunTests_GrandchildKilledOnTimeout(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "Makefile"), []byte("ralph-verify:\n\tsleep 999 &\n"), 0o644)
 
 	start := time.Now()
-	result := RunTests(context.Background(), 200*time.Millisecond, "", dir)
+	result := RunTests(context.Background(), RunTestsOpts{IdleTimeout: 200*time.Millisecond, ConfigVerify: "", Dirs: []string{dir}})
 	elapsed := time.Since(start)
 
 	if elapsed > 3*time.Second {
@@ -793,7 +793,7 @@ func TestRunTests_PopulatesCommandAndDir(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "Makefile"), []byte("ralph-verify:\n\ttrue\n"), 0o644)
 
-	result := RunTests(context.Background(), 5*time.Minute, "", dir)
+	result := RunTests(context.Background(), RunTestsOpts{IdleTimeout: 5*time.Minute, ConfigVerify: "", Dirs: []string{dir}})
 	if result.Command != "make ralph-verify" {
 		t.Errorf("expected Command='make ralph-verify', got %q", result.Command)
 	}
@@ -808,7 +808,7 @@ func TestRunTests_PopulatesCommandOnFailure(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "Makefile"), []byte("ralph-verify:\n\tfalse\n"), 0o644)
 
-	result := RunTests(context.Background(), 5*time.Minute, "", dir)
+	result := RunTests(context.Background(), RunTestsOpts{IdleTimeout: 5*time.Minute, ConfigVerify: "", Dirs: []string{dir}})
 	if result.Passed {
 		t.Fatal("expected failure")
 	}
@@ -898,7 +898,7 @@ func TestRunTests_ProgressingSuiteOutlivesIdleTimeout(t *testing.T) {
 	), 0o644)
 
 	start := time.Now()
-	result := RunTests(context.Background(), 400*time.Millisecond, "", dir)
+	result := RunTests(context.Background(), RunTestsOpts{IdleTimeout: 400*time.Millisecond, ConfigVerify: "", Dirs: []string{dir}})
 
 	if !result.Passed {
 		t.Fatalf("expected a progressing suite to pass, got: %s", result.Reason)
@@ -917,7 +917,7 @@ func TestRunTests_OutputWithoutNewlinesCountsAsProgress(t *testing.T) {
 		"ralph-verify:\n\t@for i in 1 2 3 4 5 6 7 8 9 10; do printf .; sleep 0.1; done; echo\n",
 	), 0o644)
 
-	result := RunTests(context.Background(), 400*time.Millisecond, "", dir)
+	result := RunTests(context.Background(), RunTestsOpts{IdleTimeout: 400*time.Millisecond, ConfigVerify: "", Dirs: []string{dir}})
 
 	if !result.Passed {
 		t.Fatalf("expected a dot-printing suite to pass, got: %s", result.Reason)
@@ -1005,7 +1005,7 @@ func TestDetectMakeTargetSpellings(t *testing.T) {
 func TestRunTests_EscapedColonTarget(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "Makefile"), []byte("ralph\\:verify:\n\ttrue\n"), 0o644)
-	r := RunTests(context.Background(), 30*time.Second, "", dir)
+	r := RunTests(context.Background(), RunTestsOpts{IdleTimeout: 30*time.Second, ConfigVerify: "", Dirs: []string{dir}})
 	if !r.Passed || r.Command != "make ralph:verify" {
 		t.Fatalf("got %+v", r)
 	}

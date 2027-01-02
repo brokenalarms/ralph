@@ -206,7 +206,7 @@ func TestLoop_NoSignal_ReleasesClaimViaSetPhaseInterrupted(t *testing.T) {
 }
 
 // After Ctrl+C, runBaselineTests must return "" immediately without
-// emitting "Running test suite" or compile-check log lines.
+// emitting "Running verify command" or compile-check log lines.
 func TestRunBaselineTests_CancelledContext_SkipsTests(t *testing.T) {
 	dir, st := setupTestDir(t)
 	ralphDir := filepath.Join(dir, ".ralph")
