@@ -11,10 +11,9 @@ const TSWidth = 9
 
 // LineFormatter is the single source of truth for log line formatting.
 // Both the orchestrator Logger and the agent StreamFormatter use it to
-// ensure consistent timestamp placement, dedup, and color.
+// ensure consistent timestamp placement and color.
 type LineFormatter struct {
-	lastTS string
-	Clock  func() time.Time
+	Clock func() time.Time
 }
 
 func (f *LineFormatter) now() time.Time {
@@ -24,14 +23,15 @@ func (f *LineFormatter) now() time.Time {
 	return time.Now()
 }
 
-// FormatLine prepends a dim timestamp when the second changes from the
-// previous line, or pads with spaces to maintain alignment.
+// FormatLine prepends a dim timestamp to every log entry, so any line read
+// on its own says when it happened.
 func (f *LineFormatter) FormatLine(content string) string {
-	ts := f.now().Format("15:04:05")
-	if ts != f.lastTS {
-		f.lastTS = ts
-		return Dim + ts + Reset + " " + content
-	}
+	return Dim + f.now().Format("15:04:05") + Reset + " " + content
+}
+
+// FormatContinuation pads a later line of a multi-line entry to the
+// timestamp's width, so it reads as part of the stamped line above it.
+func (f *LineFormatter) FormatContinuation(content string) string {
 	return strings.Repeat(" ", TSWidth) + content
 }
 

@@ -99,9 +99,11 @@ type newLinesScan struct {
 	// loop.log in non-verbose mode. Verbose-only tool calls (Read, Grep, …)
 	// are activity but not visible output.
 	hasVisibleActivity bool
-	lastActivityText   string // last extracted line of ANY tool/text (incl. verbose tools) — for the liveness heartbeat
-	isCompacting       bool
-	rateLimit          rateLimitScan
+	// latestTool is the last tool call seen, hidden or not, for the liveness heartbeat.
+	latestTool    toolActivity
+	hasLatestTool bool
+	isCompacting  bool
+	rateLimit     rateLimitScan
 	// System status events (type=system, subtype=status) detected in this scan.
 	statusEvents []string
 	// completed is true when a scanned line is a result event carrying a
@@ -209,7 +211,6 @@ func scanNewLines(rawLog string, lastOffset *int64) newLinesScan {
 			result.hasActivity = true
 		}
 		if text := extractStreamText(line); text != "" {
-			result.lastActivityText = firstLine(text)
 			if !result.hasVisibleActivity && hasLoopLogVisibleLine(text) {
 				result.hasVisibleActivity = true
 			}
@@ -224,6 +225,10 @@ func scanNewLines(rawLog string, lastOffset *int64) newLinesScan {
 				rateLimitType:  rateLimitType,
 				utilization:    utilization,
 			})
+		}
+		if tool, ok := latestToolActivity(line); ok {
+			result.latestTool = tool
+			result.hasLatestTool = true
 		}
 		if ev, ok := decodeResultEvent([]byte(line)); ok {
 			if _, ok := ev.completion(); ok {
@@ -343,15 +348,13 @@ func (r *Runner) checkFeedback(cfg RunConfig, cmd *exec.Cmd, processDone chan st
 // When the raw log has advanced since the last visible line, the agent is
 // demonstrably working and only its output is filtered, so no idle-kill
 // countdown applies — that case gets its own message.
-func (r *Runner) emitHeartbeat(cfg RunConfig, heartbeatInterval time.Duration, lastActivity time.Time, lastEmit *time.Time, activitySeen bool, latestActivity string) {
+func (r *Runner) emitHeartbeat(cfg RunConfig, heartbeatInterval time.Duration, lastActivity time.Time, lastEmit *time.Time, activitySeen bool, latestTool *toolActivity) {
 	if heartbeatInterval <= 0 || time.Since(*lastEmit) < heartbeatInterval {
 		return
 	}
 	if lastActivity.After(*lastEmit) {
 		msg := fmt.Sprintf("Agent working, no visible output for %s", time.Since(*lastEmit).Truncate(time.Second))
-		if latestActivity != "" {
-			msg += " — last: " + latestActivity
-		}
+		msg += heartbeatLastSuffix(latestTool)
 		r.Logger.Emit(logging.Opts{Domain: logging.LLM, Model: cfg.Model}, "%s", msg)
 		*lastEmit = time.Now()
 		return
@@ -367,11 +370,21 @@ func (r *Runner) emitHeartbeat(cfg RunConfig, heartbeatInterval time.Duration, l
 			msg += fmt.Sprintf(" (idle-kill in %s)", killIn)
 		}
 	}
-	if latestActivity != "" {
-		msg += " — last: " + latestActivity
-	}
+	msg += heartbeatLastSuffix(latestTool)
 	r.Logger.Emit(logging.Opts{Domain: logging.LLM, Model: cfg.Model}, "%s", msg)
 	*lastEmit = time.Now()
+}
+
+// heartbeatLastSuffix names the agent's latest tool call for a liveness line,
+// e.g. " — last: [Bash] Build the tests", or "" before any tool call.
+func heartbeatLastSuffix(tool *toolActivity) string {
+	if tool == nil {
+		return ""
+	}
+	if tool.Subject == "" {
+		return " — last: [" + tool.Name + "]"
+	}
+	return " — last: [" + tool.Name + "] " + tool.Subject
 }
 
 // checkTimeouts evaluates the idle and wall-clock timeouts for one poll
@@ -450,7 +463,7 @@ func (r *Runner) poll(cmd *exec.Cmd, cfg RunConfig, logStart int64) Result {
 	activitySeen := false
 	lastActivity := time.Now()
 	lastEmit := time.Now()
-	var latestActivity string
+	var latestTool *toolActivity
 	runStart := time.Now()
 	processDone := make(chan struct{})
 	var rlLogger rateLimitLogger
@@ -513,8 +526,8 @@ func (r *Runner) poll(cmd *exec.Cmd, cfg RunConfig, logStart int64) Result {
 				if scan.hasVisibleActivity || (cfg.Verbose && scan.hasActivity) {
 					lastEmit = time.Now()
 				}
-				if scan.lastActivityText != "" {
-					latestActivity = scan.lastActivityText
+				if scan.hasLatestTool {
+					latestTool = &scan.latestTool
 				}
 				for _, status := range scan.statusEvents {
 					r.Logger.Emit(logging.Opts{Domain: logging.LLM, Model: cfg.Model},
@@ -541,7 +554,7 @@ func (r *Runner) poll(cmd *exec.Cmd, cfg RunConfig, logStart int64) Result {
 				return r.stopDeliveredAgent(cfg, cmd, processDone)
 			}
 
-			r.emitHeartbeat(cfg, heartbeatInterval, lastActivity, &lastEmit, activitySeen, latestActivity)
+			r.emitHeartbeat(cfg, heartbeatInterval, lastActivity, &lastEmit, activitySeen, latestTool)
 
 			if res, handled := r.checkTimeouts(cfg, cmd, processDone, runStart, lastActivity, activitySeen); handled {
 				return res

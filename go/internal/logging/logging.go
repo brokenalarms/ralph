@@ -165,8 +165,7 @@ func modelShortName(model string) string {
 	return config.ModelShortName(model)
 }
 
-// Logger provides colored logging with trailing timestamps that appear
-// only when the second changes from the previous line.
+// Logger provides colored logging with a timestamp on every entry.
 type Logger struct {
 	out       io.Writer
 	logFile   io.Writer
@@ -342,13 +341,12 @@ func (l *Logger) EmitDescription(description string) {
 	pad := strings.Repeat(" ", descTagPad)
 
 	for i, line := range lines {
-		var content string
+		var formatted string
 		if i == 0 {
-			content = fmt.Sprintf("%s %s", tag, FormatContent(line))
+			formatted = l.Fmt.FormatLine(fmt.Sprintf("%s %s", tag, FormatContent(line))) + "\n"
 		} else {
-			content = pad + FormatContent(line)
+			formatted = l.Fmt.FormatContinuation(pad+FormatContent(line)) + "\n"
 		}
-		formatted := l.Fmt.FormatLine(content) + "\n"
 		fmt.Fprint(l.logFile, formatted)
 		if i < descMaxLines && !l.streaming {
 			fmt.Fprint(l.out, formatted)
@@ -358,7 +356,7 @@ func (l *Logger) EmitDescription(description string) {
 	if len(lines) > descMaxLines && !l.streaming {
 		remaining := len(lines) - descMaxLines
 		indicator := fmt.Sprintf("%s%s… (%d more lines)%s", pad, Dim, remaining, Reset)
-		fmt.Fprint(l.out, l.Fmt.FormatLine(indicator)+"\n")
+		fmt.Fprint(l.out, l.Fmt.FormatContinuation(indicator)+"\n")
 	}
 }
 

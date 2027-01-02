@@ -142,16 +142,12 @@ func TestTimestampAtFrontOfLine(t *testing.T) {
 		t.Errorf("first line should include message, got: %q", plain)
 	}
 
-	// Second line at same second: padded, no timestamp.
 	buf.Reset()
 	l.Emit(Opts{}, "second message")
 	got = buf.String()
 	plain = ansiRe.ReplaceAllString(got, "")
-	if strings.Contains(plain, "14:30:45") {
-		t.Errorf("same-second line should not include timestamp, got: %q", plain)
-	}
-	if !strings.HasPrefix(plain, "         ") {
-		t.Errorf("same-second line should be padded, got: %q", plain)
+	if !strings.HasPrefix(plain, "14:30:45 ") {
+		t.Errorf("same-second line should start with timestamp, got: %q", plain)
 	}
 
 	// Third line at a new second: timestamp.

@@ -2498,7 +2498,7 @@ func TestBuildAgentEnv_NoVenv(t *testing.T) {
 
 // Verifies that when an agent produces no visible output for longer than
 // AgentHeartbeatInterval, the poll loop emits an agent-liveness heartbeat
-// line that includes the last activity text seen from the agent.
+// line that names the last tool call seen from the agent.
 func TestPoll_HeartbeatEmittedDuringQuietRun(t *testing.T) {
 	dir := t.TempDir()
 	rawLog := filepath.Join(dir, "raw.log")
@@ -2506,14 +2506,14 @@ func TestPoll_HeartbeatEmittedDuringQuietRun(t *testing.T) {
 	log := &testLogger{}
 	runner := Runner{Logger: log}
 
-	// Write an agent text line after poll has seeded its raw-log read offset
+	// Write an agent tool call after poll has seeded its raw-log read offset
 	// (short elapsed wait, not a bare sleep), then stay quiet for longer than the
 	// heartbeat interval — the quiet window during which a heartbeat must fire is
 	// itself an elapsed-time observable — before signaling completion.
 	go func() {
 		waitPollStarted(t, rawLog)
 		f, _ := os.OpenFile(rawLog, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-		fmt.Fprintln(f, `{"type":"content_block_delta","delta":{"text":"Investigating the bug"}}`)
+		fmt.Fprintln(f, `{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Edit","input":{"file_path":"/w/Sources/NoteRow.swift"}}]}}`)
 		f.Close()
 		// Quiet for 300ms (> 100ms heartbeat interval) before signaling completion.
 		waitElapsed(t, time.Now(), 300*time.Millisecond, "quiet window for heartbeat to fire")
@@ -2533,13 +2533,13 @@ func TestPoll_HeartbeatEmittedDuringQuietRun(t *testing.T) {
 
 	var found bool
 	for _, msg := range log.logs {
-		if strings.Contains(msg, "Agent alive") && strings.Contains(msg, "Investigating the bug") {
+		if strings.Contains(msg, "Agent alive") && strings.Contains(msg, "last: [Edit] NoteRow.swift") {
 			found = true
 			break
 		}
 	}
 	if !found {
-		t.Errorf("expected heartbeat log with last text, logs were: %v", log.logs)
+		t.Errorf("expected heartbeat log naming the last tool call, logs were: %v", log.logs)
 	}
 }
 
@@ -2652,7 +2652,7 @@ func TestPoll_WorkingHeartbeatDuringHiddenToolActivity(t *testing.T) {
 		for i := 0; time.Since(start) < 1500*time.Millisecond; i++ {
 			waitElapsed(t, time.Now(), 40*time.Millisecond, "hidden tool cadence")
 			f, _ := os.OpenFile(rawLog, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-			fmt.Fprintln(f, `{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Grep","input":{"pattern":"scanNewLines"}}]}}`)
+			fmt.Fprintln(f, `{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"perl -pi -e 's/a/b/' x.swift; swift build 2>&1 | head","description":"Build the tests"}}]}}`)
 			f.Close()
 		}
 		finishAgent(rawLog)
@@ -2671,8 +2671,11 @@ func TestPoll_WorkingHeartbeatDuringHiddenToolActivity(t *testing.T) {
 
 	var found bool
 	for _, msg := range log.logs {
-		if strings.Contains(msg, "Agent working, no visible output for") && strings.Contains(msg, "[Grep] scanNewLines") {
+		if strings.Contains(msg, "Agent working, no visible output for") && strings.Contains(msg, "[Bash] Build the tests") {
 			found = true
+		}
+		if strings.Contains(msg, "perl") {
+			t.Errorf("liveness line must name the tool's description, not print its command: %s", msg)
 		}
 		if strings.Contains(msg, "Agent alive") {
 			t.Errorf("raw log was active — expected the working line, not an idle-liveness line: %s", msg)
@@ -2699,7 +2702,7 @@ func TestPoll_NoWorkingHeartbeatBelowInterval(t *testing.T) {
 		for i := 0; i < 3; i++ {
 			waitElapsed(t, time.Now(), 40*time.Millisecond, "hidden tool cadence")
 			f, _ := os.OpenFile(rawLog, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-			fmt.Fprintln(f, `{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Grep","input":{"pattern":"scanNewLines"}}]}}`)
+			fmt.Fprintln(f, `{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"perl -pi -e 's/a/b/' x.swift; swift build 2>&1 | head","description":"Build the tests"}}]}}`)
 			f.Close()
 		}
 		finishAgent(rawLog)
@@ -2738,7 +2741,7 @@ func TestPoll_VerboseModeSuppressesWorkingHeartbeat(t *testing.T) {
 		for time.Since(start) < 300*time.Millisecond {
 			waitElapsed(t, time.Now(), 40*time.Millisecond, "verbose tool cadence")
 			f, _ := os.OpenFile(rawLog, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-			fmt.Fprintln(f, `{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Grep","input":{"pattern":"scanNewLines"}}]}}`)
+			fmt.Fprintln(f, `{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"perl -pi -e 's/a/b/' x.swift; swift build 2>&1 | head","description":"Build the tests"}}]}}`)
 			f.Close()
 		}
 		finishAgent(rawLog)
