@@ -45,12 +45,12 @@ audit runs only after the user says `yes`.
 
 1. The `$ audit-window` block lists every unaudited loop closure: closed beads
    assigned to `ralph-loop`, closed within the last 72 hours, not yet stamped
-   with `audited` metadata. It is computed at session launch — do not recompute
+   with `audited` or `audit_skipped` metadata. It is computed at session launch — do not recompute
    it with bd commands.
 2. If the block lists any beads, append this to your first response:
 
    > **Recent closures awaiting audit (N beads):** ralph-xxx, ralph-yyy …
-   > Audit these? (`yes` / `no` / `skip` — *skip marks as audited without running*)
+   > Audit these? (`yes` / `no` / `skip` — *skip marks them skipped, without running*)
 
    If N ≥ 10, add a note: *"(window is large — audit will read N diffs)"*
 3. If the block is absent or empty, remain silent — do not mention the audit.
@@ -651,8 +651,9 @@ runs on `yes`:
 - `no` → skip the audit for this session; stamp nothing (the beads re-surface
   next session — the user can ignore indefinitely)
 - `skip` → no audit; stamp every listed bead immediately:
-  `bd update <id> --set-metadata audited=$(date +%s)` for each
-  (treated as audited; no re-prompt for these beads)
+  `bd update <id> --set-metadata audit_skipped=$(date +%s)` for each
+  (no re-prompt for these beads; `audited` is written only when an audit
+  ran, so the two stay distinguishable)
 
 ## Release discipline
 

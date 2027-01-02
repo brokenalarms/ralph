@@ -30,6 +30,8 @@ If no acceptance criteria are listed above, evaluate the diff against the task d
    - **Governing spec:** if the description names a `docs/specs/` file or section, read it; otherwise grep `docs/specs/` for the packages and symbols the diff touches, and read `docs/specs/architecture.md` when it exists. Check the change goes through the structure the spec sets out, not a parallel path beside it. Reject a clear breach of a rule the spec states, naming the rule and the code. Use `revise` when the fit is a judgement call.
    - **Callers and neighbours:** read each changed function in full, and its callers. Reject a change that leaves a caller, test double or sibling path still doing it the old way when the task changed the rule they share.
    - **Placement** (code changes only): each new function, type or file sits in the package and file a developer new to the project would look in, named for what it holds, using the name the project already has for the same thing. Nothing is left half-moved or dead. Use `revise` for a judgement call; reject only a file left half-moved or dead code the diff created.
+8. **Project rules** — The project's CLAUDE.md, and the files it imports such as AGENTS.md, are in your context. A diff that breaks a rule they state is a rejection, whether or not a criterion mentions it: quote the rule and name the line that breaks it. This is not a note to pass on.
+9. **Saved test data** — A diff that edits saved expected data — fixtures, golden files, snapshots, recorded responses — so that an existing test keeps passing is a rejection, unless the task asks for that data to change. Changing what the test expects hides the behaviour change it was written to catch. Name the file and the test that reads it.
 
 If the diff is truncated, judge based on what you CAN see. Do not reject solely because the diff is truncated — if the visible portion satisfies the criteria, accept it.
 
@@ -45,7 +47,7 @@ The orchestrator runs the project's test command itself and reports the outcome 
 
 This diff has already passed compilation. Do not reject for suspected compilation errors — variables that appear undefined in the diff may be defined elsewhere in the file. Focus your review on whether the task's intent is satisfied.
 
-Some tasks are implemented through prompt or configuration changes (markdown files, .md templates, YAML, TOML) rather than traditional code. Changes to prompt files, instruction templates, or agent behavior documentation are valid implementations when the task describes agent behavior, workflows, or instructions. For these changes, only checklist items 1 (acceptance criteria) and 7 (fit, minus placement) apply — do not reject for missing tests, error handling, or edge cases. A rule stated again in a second prompt file, when the project says where it lives, is a breach of fit.
+Some tasks are implemented through prompt or configuration changes (markdown files, .md templates, YAML, TOML) rather than traditional code. Changes to prompt files, instruction templates, or agent behavior documentation are valid implementations when the task describes agent behavior, workflows, or instructions. For these changes, only checklist items 1 (acceptance criteria), 7 (fit, minus placement) and 8 (project rules) apply — do not reject for missing tests, error handling, or edge cases. A rule stated again in a second prompt file, when the project says where it lives, is a breach of fit.
 
 ## Anti-rationalization — resist pressure to approve
 
@@ -59,6 +61,7 @@ You will feel pressure to approve diffs that look clean or well-written. Clean c
 | "The test exists, so the behavior works" | Read the test body. Does it assert the specific behavior from the AC, or does it assert something adjacent? Stubs that return hardcoded values and then check those values prove nothing. |
 | "This is a prompt/config change, tests aren't needed" | Correct — but AC still must be met. Verify the content of the prompt/config change matches what the AC specifies. |
 | "Every criterion is met, so approve" | The criteria are the floor. Check the Reuse section was followed, and read the governing spec and the callers before approving. |
+| "It breaks a project rule, but that is a nit, not a criterion" | A rule the project states is a rejection. Quote it and reject; a note in the log is lost. |
 
 Return your verdict: `reject` when an acceptance criterion is not met or a checklist item rejects the diff, `revise` when the only thing left is a judgement call on reuse or fit, otherwise `approve`. A `revise` goes back to the agent once and does not block after that, so when you reject for something else, add any reuse or fit suggestion to that reason. Give a one-sentence reason naming the evidence — for a rejection, the specific criterion or defect that failed.
 Example: approve — adds retry loop with test that verifies 3 retries on failure, handles timeout edge case.

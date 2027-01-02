@@ -32,6 +32,23 @@ func TestUnauditedClosures_FiltersAssigneeWindowAndAuditedMetadata(t *testing.T)
 	}
 }
 
+// Proves: a bead whose audit the user skipped leaves the audit window just as
+// an audited one does, while carrying its own key, so a skipped audit is
+// never mistaken afterwards for one that ran.
+func TestUnauditedClosures_SkippedAuditLeavesWindow(t *testing.T) {
+	now := time.Date(2026, 7, 7, 12, 0, 0, 0, time.UTC)
+	closed := []ClosedTaskInfo{
+		{ID: "ralph-unaudited", Assignee: "ralph-loop", ClosedAt: now.Add(-1 * time.Hour)},
+		{ID: "ralph-skipped", Assignee: "ralph-loop", ClosedAt: now.Add(-2 * time.Hour), Metadata: map[string]string{AuditSkippedKey: "1720180800"}},
+	}
+
+	got := UnauditedClosures(closed, "ralph-loop", now, AuditWindow)
+
+	if len(got) != 1 || got[0].ID != "ralph-unaudited" {
+		t.Fatalf("UnauditedClosures() = %+v, want only ralph-unaudited", got)
+	}
+}
+
 // Proves: UnauditedClosures applies no result-count cap of its own — passing
 // a 60-item closed set (larger than bd list's default 50-result truncation)
 // returns all 60 matching beads, unaffected by that unrelated CLI default.

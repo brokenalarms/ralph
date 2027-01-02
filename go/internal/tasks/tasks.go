@@ -223,14 +223,29 @@ type Backend interface {
 // closed bead is still eligible to appear in the audit-window prompt block.
 const AuditWindow = 72 * time.Hour
 
+// Audit metadata keys. AuditedKey records when an audit actually ran on a
+// bead; AuditSkippedKey records when the user chose to skip it, so the two
+// stay distinguishable afterwards.
+const (
+	AuditedKey      = "audited"
+	AuditSkippedKey = "audit_skipped"
+)
+
+// auditHandled reports whether a bead was audited or its audit was skipped.
+func auditHandled(c ClosedTaskInfo) bool {
+	_, audited := c.Metadata[AuditedKey]
+	_, skipped := c.Metadata[AuditSkippedKey]
+	return audited || skipped
+}
+
 // UnauditedClosures filters closed to the beads the recent-closure audit
-// should surface: assigned to assignee, closed within window of now, and not
-// yet carrying the "audited" metadata key. closed is expected to be the
+// should surface: assigned to assignee, closed within window of now, and
+// neither audited nor skipped. closed is expected to be the
 // complete, untruncated closed-bead set (see ListClosed) — this function
 // applies no result-count limit of its own.
 //
 // The audit floor is derived from the data, not any file: among the
-// assignee+window-matching beads that carry the "audited" metadata key, the
+// assignee+window-matching beads that were audited or skipped, the
 // minimum ClosedAt is the floor. Unstamped beads closed before that floor
 // predate the audited scheme's cutover and are treated as already handled.
 // With no stamped bead in the window there is no floor and every unstamped
@@ -251,7 +266,7 @@ func UnauditedClosures(closed []ClosedTaskInfo, assignee string, now time.Time, 
 
 	var floor time.Time
 	for _, c := range inWindow {
-		if _, audited := c.Metadata["audited"]; !audited {
+		if !auditHandled(c) {
 			continue
 		}
 		if floor.IsZero() || c.ClosedAt.Before(floor) {
@@ -261,7 +276,7 @@ func UnauditedClosures(closed []ClosedTaskInfo, assignee string, now time.Time, 
 
 	var result []ClosedTaskInfo
 	for _, c := range inWindow {
-		if _, audited := c.Metadata["audited"]; audited {
+		if auditHandled(c) {
 			continue
 		}
 		if !floor.IsZero() && c.ClosedAt.Before(floor) {
