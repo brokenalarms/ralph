@@ -616,14 +616,20 @@ reasoning about *why*. Include:
   only the bead's own criteria. Search by what the code does as well as by
   name, private functions included, and write:
   - the existing code that answers the question or comes close, where it lives,
-    and which step of the reuse guide applies: use it, make it generic, pull
-    out the shared part, or keep the new code apart (and why)
+    and which step of the reuse guide below applies. Name it as the home for
+    the question, not as a fixed thing to call: when it doesn't cover this
+    case, say what varies here that it holds fixed, so the agent widens it
+    along that — for this case and the next like it — rather than wrapping it
   - code nearby that answers the same question another way and should move
     onto the one home as part of this work, because this work touches it
   - if nothing is close: what you searched, and where the new code's single
     home is
 
   Beads that change only prompts, docs or config leave it out.
+
+  The reuse guide, which the agent and the verifier also work from:
+
+  {{REUSE_GUIDE}}
 - List the current dependencies (what fields/methods the function accesses)
 - Show the target function signature with explicit parameters where applicable
 - Specify what the call site looks like after the change
@@ -663,7 +669,9 @@ Anti-patterns:
 - Every use, widening or consolidation in the **Reuse:** section gets its own
   criterion naming the symbol to use and, for a consolidation, the copy that
   must no longer exist — e.g. "`formatElapsed` in `timefmt.go` formats both
-  durations; `heartbeatAge` no longer exists". This is how the request is done,
+  durations; `heartbeatAge` no longer exists". State which code answers the
+  question and what must be gone, not the widened signature, so the agent can
+  choose the parameter that fits. This is how the request is done,
   not scope added to it, so it does not break the rule against extra AC above.
 - When a task inserts, reorders, or adds a step in a sequence of events (e.g.
   the iteration lifecycle: branch setup → agent run → signal → Ship → verify →

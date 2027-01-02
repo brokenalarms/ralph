@@ -86,19 +86,19 @@ func WithReuseGuide(promptsDir, text string) (string, error) {
 	return strings.ReplaceAll(text, reuseGuidePlaceholder, strings.TrimSpace(guide)), nil
 }
 
-// readSharedStandards returns shared.md with the reuse guide filled in.
-func readSharedStandards(promptsDir string) (string, error) {
-	shared, err := readTemplate(promptsDir, "shared.md")
+// readWithReuseGuide returns the named template with the reuse guide filled in.
+func readWithReuseGuide(promptsDir, name string) (string, error) {
+	text, err := readTemplate(promptsDir, name)
 	if err != nil {
 		return "", err
 	}
-	return WithReuseGuide(promptsDir, shared)
+	return WithReuseGuide(promptsDir, text)
 }
 
 // BuildPrompt assembles the execution prompt from template files and
 // substitutes all {{VARIABLE}} placeholders. Matches ralph.sh build_prompt.
 func BuildPrompt(v Vars) (string, error) {
-	shared, err := readSharedStandards(v.PromptsDir)
+	shared, err := readWithReuseGuide(v.PromptsDir, "shared.md")
 	if err != nil {
 		return "", err
 	}
@@ -193,7 +193,7 @@ func BuildTaskManagerPrompt(in TaskManagerPromptInput) (string, error) {
 		}
 		tmpl += "\n" + simulator
 	}
-	beadCreation, err := readTemplate(in.PromptsDir, "bead-creation.md")
+	beadCreation, err := readWithReuseGuide(in.PromptsDir, "bead-creation.md")
 	if err != nil {
 		return "", err
 	}
@@ -217,7 +217,7 @@ type ReviewPromptInput struct {
 // session, combining the shared quality standards with the code style guide,
 // post-mortem reflection analysis, and shared bead creation guidance.
 func BuildReviewPrompt(in ReviewPromptInput) (string, error) {
-	shared, err := readSharedStandards(in.PromptsDir)
+	shared, err := readWithReuseGuide(in.PromptsDir, "shared.md")
 	if err != nil {
 		return "", err
 	}
@@ -225,7 +225,7 @@ func BuildReviewPrompt(in ReviewPromptInput) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	beadCreation, err := readTemplate(in.PromptsDir, "bead-creation.md")
+	beadCreation, err := readWithReuseGuide(in.PromptsDir, "bead-creation.md")
 	if err != nil {
 		return "", err
 	}
