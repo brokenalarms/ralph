@@ -548,7 +548,8 @@ audited; you already know how they were done.
      grown beside it over several changes? Where the structure itself no
      longer suits what the area holds, say so.
    - Is anything dead, half-moved, or explained by a comment that is no longer
-     true? Was saved test data edited to keep a test passing?
+     true? Was saved test data edited to keep a test passing? Dead includes
+     code that only tests still call; see "Dead code" below.
    - Would a developer new to the project find their way: folders grouped by
      one idea, files named for what they hold with one job, one name for one
      thing?
@@ -560,10 +561,16 @@ audited; you already know how they were done.
 5. **Corrective beads** — create each owned (`-a=ralph-task`) and echo it
    through "The one release gate". Group what should be done together into one
    bead. Closed beads are never reopened (see "Never reopen a closed bead" in
-   "Updating beads").
+   "Updating beads"). A corrective bead for dead code deletes it as "Dead
+   code" below sets out, tests included; it never moves the code into test
+   support.
 6. **Stamp as you go:** once an area is done, stamp every listed bead in it:
    `bd update <id> --set-metadata audited=$(date +%s)`. Never batch the stamps
    to the end — a stamp dropped at the end re-surfaces those beads next session.
+
+**Dead code** — the rule the loop agents and the verifier also work from:
+
+{{DEAD_CODE_RULE}}
 
 **No sub-agent fan-out — the audit runs inline.** Run it in the main task
 session, one area at a time, reading the code in the session's own context. Do

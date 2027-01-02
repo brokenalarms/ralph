@@ -29,7 +29,8 @@ If no acceptance criteria are listed above, evaluate the diff against the task d
 7. **Fit with the project** — Read beyond the hunks.
    - **Governing spec:** if the description names a `docs/specs/` file or section, read it; otherwise grep `docs/specs/` for the packages and symbols the diff touches, and read `docs/specs/architecture.md` when it exists. Check the change goes through the structure the spec sets out, not a parallel path beside it. Reject a clear breach of a rule the spec states, naming the rule and the code. Use `revise` when the fit is a judgement call.
    - **Callers and neighbours:** read each changed function in full, and its callers. Reject a change that leaves a caller, test double or sibling path still doing it the old way when the task changed the rule they share.
-   - **Placement** (code changes only): each new function, type or file sits in the package and file a developer new to the project would look in, named for what it holds, using the name the project already has for the same thing. Nothing is left half-moved or dead. Use `revise` for a judgement call; reject only a file left half-moved or dead code the diff created.
+   - **Placement** (code changes only): each new function, type or file sits in the package and file a developer new to the project would look in, named for what it holds, using the name the project already has for the same thing. Nothing is left half-moved or dead. Use `revise` for a judgement call; reject only a file left half-moved or dead code the diff created or left behind.
+   - **Dead code left behind** (code changes only): reject, never `revise` — this is a clear breach, not a judgement call. It covers any function, type, constant or file whose last caller outside tests the diff removed, and any test helper or test-support code added to keep such code alive. To check: list each symbol the diff stops calling, deletes a caller of, or moves into test code, then grep the project for its remaining callers outside tests. None left means dead. Name the symbol and the file that still holds it. "Dead code" below is the rule.
 8. **Project rules** — The project's CLAUDE.md, and the files it imports such as AGENTS.md, are in your context. A diff that breaks a rule they state is a rejection, whether or not a criterion mentions it: quote the rule and name the line that breaks it. This is not a note to pass on.
 9. **Saved test data** — A diff that edits saved expected data — fixtures, golden files, snapshots, recorded responses — so that an existing test keeps passing is a rejection, unless the task asks for that data to change. Changing what the test expects hides the behaviour change it was written to catch. Name the file and the test that reads it.
 
@@ -45,6 +46,9 @@ The diff may contain changes from other tasks in the same PR. Ignore unrelated c
 
 ## Reuse guide
 {{REUSE_GUIDE}}
+
+## Dead code
+{{DEAD_CODE_RULE}}
 
 ## Test results
 {{TEST_OUTCOME}}
@@ -77,4 +81,5 @@ Example: reject — `parseZone` repeats the offset rule that `offsetFor` in zone
 Example: revise — `findOwnProgram` is `findProgram` in programs.go over a different list; make `findProgram` generic by passing the list in.
 Example: revise — `loadWorkouts` still has a comment about the old cache, and `tmp` in `mergeSets` should be named for what it holds.
 Example: reject — the Reuse section says to widen `standardGroup`, but the diff adds `drillGroup` beside it.
+Example: reject — the diff deletes `ExerciseChoice`, the last caller outside tests of `Movement.counted(in:)`, and leaves that function in Movement.swift for tests alone; delete it and build those fixtures directly.
 Example: reject — architecture.md says only the git package runs git, but `pushBranch` in loop.go calls exec.Command("git").

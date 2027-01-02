@@ -1,0 +1,5 @@
+- Dead code is any function, type, constant, branch or file that no non-test code reaches, and any commented-out code. Delete it; git remembers.
+- Tests are not callers. Code whose only remaining callers are tests is dead, however many tests use it.
+- A removal's orphans are in scope, in any file. When a diff removes or replaces a call, a type or a feature, everything it leaves unreachable from non-test code goes in the same diff, whether or not the diff touched that file. To find them, grep the project for the remaining non-test callers of each symbol the diff stops calling, or whose caller it deletes, and repeat for whatever that deletion orphans in turn.
+- Deleting dead code deletes its tests too: a test whose subject is the dead code goes with it. A test that used the dead code only to build a fixture is rewritten to build the fixture directly.
+- Never keep dead code alive by moving it into test helpers or test support. That is still dead code, now harder to see.

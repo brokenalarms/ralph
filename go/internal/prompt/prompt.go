@@ -68,37 +68,50 @@ func simulatorInstructions(v Vars) (string, error) {
 	return "\n" + r.Replace(tmpl), nil
 }
 
-// reuseGuidePlaceholder marks where a template takes in reuse-guide.md, the one
-// statement of how to judge existing code that comes close.
-const reuseGuidePlaceholder = "{{REUSE_GUIDE}}"
-
-// WithReuseGuide returns text with the reuse guide in place of its
-// placeholder, so the agents that write code and the verifier that reviews it
-// work from the same words. Text without the placeholder is returned as it is.
-func WithReuseGuide(promptsDir, text string) (string, error) {
-	if !strings.Contains(text, reuseGuidePlaceholder) {
-		return text, nil
-	}
-	guide, err := readTemplate(promptsDir, "reuse-guide.md")
-	if err != nil {
-		return "", err
-	}
-	return strings.ReplaceAll(text, reuseGuidePlaceholder, strings.TrimSpace(guide)), nil
+// sharedFragments maps each placeholder to the template file that is the one
+// statement of a rule several prompts need: reuse-guide.md for how to judge
+// existing code that comes close, dead-code.md for what counts as dead code
+// and what a removal must take with it.
+var sharedFragments = []struct {
+	placeholder string
+	file        string
+}{
+	{"{{REUSE_GUIDE}}", "reuse-guide.md"},
+	{"{{DEAD_CODE_RULE}}", "dead-code.md"},
 }
 
-// readWithReuseGuide returns the named template with the reuse guide filled in.
-func readWithReuseGuide(promptsDir, name string) (string, error) {
+// WithSharedFragments returns text with each shared fragment in place of its
+// placeholder, so the agents that write code, the verifier that reviews it and
+// the task manager that audits it work from the same words. A fragment file is
+// read only when text holds its placeholder.
+func WithSharedFragments(promptsDir, text string) (string, error) {
+	for _, f := range sharedFragments {
+		if !strings.Contains(text, f.placeholder) {
+			continue
+		}
+		fragment, err := readTemplate(promptsDir, f.file)
+		if err != nil {
+			return "", err
+		}
+		text = strings.ReplaceAll(text, f.placeholder, strings.TrimSpace(fragment))
+	}
+	return text, nil
+}
+
+// readWithSharedFragments returns the named template with the shared
+// fragments filled in.
+func readWithSharedFragments(promptsDir, name string) (string, error) {
 	text, err := readTemplate(promptsDir, name)
 	if err != nil {
 		return "", err
 	}
-	return WithReuseGuide(promptsDir, text)
+	return WithSharedFragments(promptsDir, text)
 }
 
 // BuildPrompt assembles the execution prompt from template files and
 // substitutes all {{VARIABLE}} placeholders. Matches ralph.sh build_prompt.
 func BuildPrompt(v Vars) (string, error) {
-	shared, err := readWithReuseGuide(v.PromptsDir, "shared.md")
+	shared, err := readWithSharedFragments(v.PromptsDir, "shared.md")
 	if err != nil {
 		return "", err
 	}
@@ -182,7 +195,7 @@ const taskManagerSimulatorTemplate = "task-manager-ios-simulator.md"
 // task manager pane, substituting project, worktree, and ralph directory
 // paths.
 func BuildTaskManagerPrompt(in TaskManagerPromptInput) (string, error) {
-	tmpl, err := readTemplate(in.PromptsDir, "task-manager.md")
+	tmpl, err := readWithSharedFragments(in.PromptsDir, "task-manager.md")
 	if err != nil {
 		return "", err
 	}
@@ -193,7 +206,7 @@ func BuildTaskManagerPrompt(in TaskManagerPromptInput) (string, error) {
 		}
 		tmpl += "\n" + simulator
 	}
-	beadCreation, err := readWithReuseGuide(in.PromptsDir, "bead-creation.md")
+	beadCreation, err := readWithSharedFragments(in.PromptsDir, "bead-creation.md")
 	if err != nil {
 		return "", err
 	}
@@ -217,7 +230,7 @@ type ReviewPromptInput struct {
 // session, combining the shared quality standards with the code style guide,
 // post-mortem reflection analysis, and shared bead creation guidance.
 func BuildReviewPrompt(in ReviewPromptInput) (string, error) {
-	shared, err := readWithReuseGuide(in.PromptsDir, "shared.md")
+	shared, err := readWithSharedFragments(in.PromptsDir, "shared.md")
 	if err != nil {
 		return "", err
 	}
@@ -225,7 +238,7 @@ func BuildReviewPrompt(in ReviewPromptInput) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	beadCreation, err := readWithReuseGuide(in.PromptsDir, "bead-creation.md")
+	beadCreation, err := readWithSharedFragments(in.PromptsDir, "bead-creation.md")
 	if err != nil {
 		return "", err
 	}

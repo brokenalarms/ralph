@@ -427,7 +427,7 @@ func BuildReviewPrompt(in ReviewPromptInput) (string, error) {
 		return "", fmt.Errorf("verify-review template not found: %s", tmplPath)
 	}
 
-	review, err := prompt.WithReuseGuide(in.PromptsDir, string(data))
+	review, err := prompt.WithSharedFragments(in.PromptsDir, string(data))
 	if err != nil {
 		return "", err
 	}

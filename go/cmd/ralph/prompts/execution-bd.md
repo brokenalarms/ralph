@@ -20,7 +20,7 @@
 - CLAUDE.md, AGENTS.md and the documents they point to are also read by sessions a person starts by hand, and some of their rules are only for those sessions. Under ralph the orchestrator owns the process and this task is your whole brief, so ignore their rules about:
   - who assigns or plans work, and how work is titled or numbered;
   - who commits, pushes, rebases, or opens or merges pull requests. You commit on the branch you were given, and the orchestrator does the rest;
-  - who runs the full test or check suite, or which suites a session may not run. Rule 3 below says what you run;
+  - who runs the full test or check suite, or which suites a session may not run. Rule 4 below says what you run;
   - reporting to, handing work to, or waiting for another session or a person;
   - the issue tracker, such as a 'Beads Issue Tracker' section. The orchestrator owns every bd operation.
 - Their rules about the code itself still apply in full: architecture, style, which tests to write, and which documents to keep up to date.
@@ -39,9 +39,10 @@ Include this in your reflection as well, before the learnings section.
 
 ## Rules
 1. Work only on the single task described above — one task per iteration. The Boy Scout Rule still applies to files you touch — clean up dead code, unclear names, and other issues you discover in those files as part of your work.
-2. Multiple atomic commits per task are fine. The orchestrator groups them into a single PR.
-3. Run the scoped tests relevant to your change, in fast-fail mode, and see them pass before each commit. Do not run the full suite — the orchestrator runs it as the completion gate.
-4. When using the Agent tool, set `isolation: "worktree"` so sub-agents work in their own git worktree. Sub-agents that share the main worktree can check out ralph's branches, breaking branch cleanup during recreation.
+2. A removal's orphans are part of the task, beyond the files you touch. When your diff removes or replaces a call, a type or a feature, delete everything it leaves unreachable from non-test code, in any file, in the same diff, as "Dead code" in the standards above sets out. Tests don't count as callers.
+3. Multiple atomic commits per task are fine. The orchestrator groups them into a single PR.
+4. Run the scoped tests relevant to your change, in fast-fail mode, and see them pass before each commit. Do not run the full suite — the orchestrator runs it as the completion gate.
+5. When using the Agent tool, set `isolation: "worktree"` so sub-agents work in their own git worktree. Sub-agents that share the main worktree can check out ralph's branches, breaking branch cleanup during recreation.
 
 ## Test-driven development
 Write a test that proves the bead's requirement. Run it — it must FAIL. Then implement the fix. Run the test again — it must PASS. This is the minimum proof that your change does what the bead asks.
