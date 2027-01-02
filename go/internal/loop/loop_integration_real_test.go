@@ -138,12 +138,19 @@ func createPromptTemplatesIn(t *testing.T, dir string) {
 // single commit + close observable can use the projectDir directly.
 func withWorktree(t *testing.T, setup *gitIntegrationSetup, ghCfg git.StubGitHubConfig, logger *logging.Logger) (gm git.Ops, workDir string) {
 	t.Helper()
+	return withWorktreeKeeping(t, setup, ghCfg, logger, nil)
+}
+
+// withWorktreeKeeping is withWorktree with keep_build_dirs set to keep.
+func withWorktreeKeeping(t *testing.T, setup *gitIntegrationSetup, ghCfg git.StubGitHubConfig, logger *logging.Logger, keep []string) (gm git.Ops, workDir string) {
+	t.Helper()
 	gm = git.NewForTest(git.Config{
-		ProjectDir: setup.projectDir,
-		WorkDir:    setup.projectDir, // starting point; Init rewrites to worktree path
-		RalphDir:   setup.ralphDir,
-		BaseBranch: "main",
-		Logger:     logger,
+		ProjectDir:    setup.projectDir,
+		WorkDir:       setup.projectDir, // starting point; Init rewrites to worktree path
+		RalphDir:      setup.ralphDir,
+		BaseBranch:    "main",
+		Logger:        logger,
+		KeepBuildDirs: keep,
 	}, ghCfg)
 	if err := gm.Init(context.Background()); err != nil {
 		t.Fatalf("gm.Init: %v", err)

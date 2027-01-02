@@ -41,6 +41,23 @@ func (l *Loop) teardownWorktree() {
 	}
 }
 
+// recycleOrTeardownWorktree disposes of a shipped task's worktree. When the
+// git module can reuse it in place (keep_build_dirs is set) the next task
+// starts in the same directory with its build folders intact; otherwise the
+// worktree is removed and the next task sets up a new one.
+func (l *Loop) recycleOrTeardownWorktree(ctx context.Context, st *loopState) {
+	if !l.git.RecycleWorktree(ctx) {
+		l.teardownWorktree()
+		st.worktreeNeedsSetup = true
+		return
+	}
+	l.taskEnded = false
+	l.worktreeIdle = true
+	if err := l.state.ClearCurrentTask(); err != nil {
+		l.logger.Emit(logging.Opts{Domain: logging.Git, Level: logging.Warn}, "ClearCurrentTask after worktree reuse: %v", err)
+	}
+}
+
 // finishEndedTask tears down the worktree of a task that has ended. It runs
 // before every task selection and on loop exit, so whichever way a task ends,
 // its worktree never outlives it.

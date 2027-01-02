@@ -139,6 +139,10 @@ type Ops interface {
 	// Worktree lifecycle.
 	SetupWorktree(ctx context.Context) error
 	RemoveWorktree()
+	// RecycleWorktree resets the worktree in place for the next task, keeping
+	// the configured build folders. False means it was not reused and the
+	// caller must remove it.
+	RecycleWorktree(ctx context.Context) bool
 	// RemoveWorktreeForBranch removes the worktree registered for branch (if
 	// any) and deletes the local branch, without touching persisted
 	// worktree_dir/worktree_branch state. Used for cleanup paths (e.g. `ralph

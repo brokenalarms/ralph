@@ -368,6 +368,16 @@ var Flags = []FlagDef{
 		Read: func(cfg *Config) string { return cfg.Verify },
 	},
 	{
+		ConfigKey:     "keep_build_dirs",
+		Kind:          KindStringList,
+		CommentInInit: true,
+		Apply: func(cfg *Config, val string) error {
+			cfg.KeepBuildDirs = parseStringList(val)
+			return nil
+		},
+		Read: func(cfg *Config) string { return strings.Join(cfg.KeepBuildDirs, ",") },
+	},
+	{
 		ConfigKey: "ios_simulator_device",
 		Kind:      KindString,
 		Apply: func(cfg *Config, val string) error {

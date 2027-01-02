@@ -50,6 +50,7 @@ type Config struct {
 	AdminMergeOnCIInfraFailure  bool
 	ConfigVerify                string
 	TestIdleTimeout                 time.Duration
+	KeepBuildDirs               []string
 }
 
 // repo implements Ops. Constructed by New(); tests in the git package
@@ -96,6 +97,7 @@ type repo struct {
 	adminMergeOnCIInfraFailure  bool
 	configVerify                string
 	testIdleTimeout                 time.Duration
+	keepBuildDirs               []string
 }
 
 // New creates a git module from data-only Config. Constructs all internal
@@ -123,6 +125,7 @@ func New(cfg Config) Ops {
 		adminMergeOnCIInfraFailure:  cfg.AdminMergeOnCIInfraFailure,
 		configVerify:                cfg.ConfigVerify,
 		testIdleTimeout:                 cfg.TestIdleTimeout,
+		keepBuildDirs:               cfg.KeepBuildDirs,
 		github: &ghCLI{
 			logger:                      cfg.Logger,
 			CopilotGatedTimeout:         cfg.CopilotGatedTimeout,
@@ -995,6 +998,63 @@ func (r *repo) RemoveWorktree() {
 	r.workDir = r.projectDir
 	r.worktreeBranch = ""
 	r.branchRenamed = false
+}
+
+// RecycleWorktree readies the loop's worktree for the next task in the same
+// run without deleting it, so build output in the configured keepBuildDirs is
+// reused instead of rebuilt. HEAD moves to a fresh wip branch at the remote
+// base, the finished task's branch is deleted, and every tracked change,
+// untracked file and ignored file is removed except the kept folders — the
+// tree matches a newly created worktree plus those folders.
+//
+// Returns false, having changed nothing the caller relies on, when no folders
+// are configured or the reset fails; the caller then removes the worktree as
+// usual.
+func (r *repo) RecycleWorktree(ctx context.Context) bool {
+	if len(r.keepBuildDirs) == 0 || r.workDir == "" || r.workDir == r.projectDir {
+		return false
+	}
+	if err := r.resetWorktreeKeepingBuildDirs(ctx); err != nil {
+		r.logger.Emit(logging.Opts{Domain: logging.Git, Level: logging.Warn},
+			"Could not reuse worktree %s: %v — removing it instead", r.workDir, err)
+		return false
+	}
+	return true
+}
+
+func (r *repo) resetWorktreeKeepingBuildDirs(ctx context.Context) error {
+	r.gitCmdCtx(ctx, r.projectDir, "fetch", "--prune", "origin")
+	target := "origin/" + r.baseBranch
+	if !r.refExists(r.projectDir, target) {
+		return fmt.Errorf("%s not found", target)
+	}
+	newBranch := WipBranchName()
+	oldBranch := r.worktreeBranch
+	if err := r.gitCmdErr(r.workDir, "checkout", "--force", "-B", newBranch, target); err != nil {
+		return fmt.Errorf("checkout %s at %s: %w", newBranch, target, err)
+	}
+	if oldBranch != "" && oldBranch != newBranch {
+		_ = r.gitCmdErr(r.projectDir, "branch", "-D", oldBranch)
+	}
+	_ = r.gitCmdErr(r.projectDir, "branch", "--set-upstream-to", target, newBranch)
+
+	cleanArgs := []string{"clean", "-ffdx"}
+	for _, dir := range r.keepBuildDirs {
+		cleanArgs = append(cleanArgs, "-e", "/"+strings.Trim(dir, "/")+"/")
+	}
+	if err := r.gitCmdErr(r.workDir, cleanArgs...); err != nil {
+		return fmt.Errorf("git clean: %w", err)
+	}
+
+	r.worktreeBranch = newBranch
+	r.branchRenamed = false
+	if r.state != nil {
+		_ = r.state.Write("worktree_branch", newBranch)
+		_ = r.state.Write("branch_renamed", "false")
+	}
+	r.logger.Emit(logging.Opts{Domain: logging.Git}, "Reused worktree %s at %s, keeping %s",
+		r.workDir, target, strings.Join(r.keepBuildDirs, ", "))
+	return nil
 }
 
 // RemoveWorktreeForBranch removes the local worktree directory checked out on
