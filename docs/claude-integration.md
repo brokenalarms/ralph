@@ -99,12 +99,11 @@ Do not "modernize" these away without a reason recorded here.
 
 Nothing is left open; each decision below is implemented by the bead named.
 
-- **Sonnet is the minimum model; the verifier starts on it.** The verifier
-  reads the governing spec and the callers of changed code, not only the
-  diff, and a missed problem on a first pass is approved with no second look,
-  so the time a lighter model saves costs more than it is worth. Both
-  verifier models default to sonnet. Overridable in `.ralph/config.toml`. —
-  ralph-sbxp
+- **Verifier default models: haiku, then sonnet.** The verifier runs on
+  every bead, so its first-attempt model is on the critical path of every
+  iteration; a sonnet/opus first pass made every verification slower.
+  Escalation gives a stronger second opinion when haiku rejects. Overridable
+  in `.ralph/config.toml`. — ralph-tfnk
 - **The verifier refuses a clear copy and only suggests on reuse or fit.**
   Whether to make a function generic, split it or keep two apart, or where new
   code belongs, is a judgement, so the `revise` verdict sends the work back

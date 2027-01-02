@@ -464,14 +464,14 @@ func (v *Verifier) inconclusive(model, cause string) verify.Result {
 }
 
 // verifyModel returns the model for the given 1-indexed attempt number.
-// Attempt 1 uses VerifyModel (sonnet); subsequent attempts use
+// Attempt 1 uses VerifyModel (haiku); subsequent attempts escalate to
 // VerifyEscalationModel (sonnet).
 func (v *Verifier) verifyModel(attempt int) string {
 	var model string
 	if attempt <= 1 {
 		model = v.cfg.VerifyModel
 		if model == "" {
-			model = verify.ModelSonnet
+			model = verify.ModelHaiku
 		}
 	} else {
 		model = v.cfg.VerifyEscalationModel
