@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -174,8 +175,41 @@ const DefaultTestIdleTimeout = 3 * time.Minute
 // There is no overall time limit: a suite that keeps producing output runs to
 // completion however long it takes. The command is stopped only when it
 // produces no output at all for idleTimeout — a hung test or build step.
-func RunTests(ctx context.Context, idleTimeout time.Duration, configVerify string, dirs ...string) Result {
-	tc := DetectTestCommand(configVerify, dirs...)
+// RunTestsOpts configures RunTests.
+type RunTestsOpts struct {
+	IdleTimeout  time.Duration
+	ConfigVerify string
+	// Dirs are searched in order for the verify command; it runs in the first
+	// one that has it.
+	Dirs []string
+	// Progress, when set, is kept up to date with the command's latest
+	// non-empty output line while it runs.
+	Progress *Progress
+}
+
+// Progress holds the latest non-empty output line of a running verify
+// command. It is safe to read from another goroutine while the command runs.
+type Progress struct {
+	mu     sync.Mutex
+	latest string
+}
+
+// Latest returns the most recent non-empty output line, or "" before any.
+func (p *Progress) Latest() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.latest
+}
+
+func (p *Progress) record(line string) {
+	p.mu.Lock()
+	p.latest = line
+	p.mu.Unlock()
+}
+
+func RunTests(ctx context.Context, opts RunTestsOpts) Result {
+	idleTimeout := opts.IdleTimeout
+	tc := DetectTestCommand(opts.ConfigVerify, opts.Dirs...)
 	if tc == nil {
 		return Result{Passed: false, ScriptMissing: true, Reason: "no verify command found — add npm script \"ralph:verify\" to package.json, a Make target ralph-verify to the Makefile, or verify = in .ralph/config.toml"}
 	}
@@ -190,7 +224,7 @@ func RunTests(ctx context.Context, idleTimeout time.Duration, configVerify strin
 	cmd.WaitDelay = 3 * time.Second
 	killProcessGroup(cmd)
 
-	tracker := newTestTracker()
+	tracker := newTestTracker(opts.Progress)
 	stdout, _ := cmd.StdoutPipe()
 	cmd.Stderr = cmd.Stdout // merge stderr into stdout pipe
 
@@ -584,15 +618,19 @@ type testTracker struct {
 	passedPkgs    []string
 	failedPkgs    []string
 	lines         []string
+	progress      *Progress
 }
 
-func newTestTracker() *testTracker {
-	return &testTracker{}
+func newTestTracker(progress *Progress) *testTracker {
+	return &testTracker{progress: progress}
 }
 
 func (t *testTracker) observe(line string) {
 	t.lines = append(t.lines, line)
 	trimmed := strings.TrimSpace(line)
+	if trimmed != "" && t.progress != nil {
+		t.progress.record(trimmed)
+	}
 
 	if strings.HasPrefix(trimmed, "=== RUN") {
 		t.lastStarted = trimmed

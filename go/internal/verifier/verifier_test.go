@@ -727,7 +727,7 @@ func TestVerifier_RunBaselineTests_EmitsHeartbeat(t *testing.T) {
 	if !result.TestResult.Passed {
 		t.Fatalf("expected the slow test run to pass, got: %+v", result.TestResult)
 	}
-	if !strings.Contains(buf.String(), "Tests still running") {
+	if !strings.Contains(buf.String(), "Verify command still running") {
 		t.Errorf("expected a heartbeat line during a slow baseline run, got: %s", buf.String())
 	}
 }
@@ -772,5 +772,41 @@ func TestVerifier_LLMVerify_TestOutcomeSelectsFragment(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// A verify command can spend minutes compiling before any test runs. The
+// heartbeat repeats the command's latest output line, so the log shows which
+// step a long run is on instead of reading as slow tests.
+func TestVerifier_HeartbeatNamesLatestOutputLine(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "Makefile"), []byte("ralph-verify:\n\t@echo '== swift test'\n\t@sleep 0.3\n"), 0o644)
+
+	origInterval := HeartbeatInterval
+	HeartbeatInterval = 100 * time.Millisecond
+	defer func() { HeartbeatInterval = origInterval }()
+
+	var buf bytes.Buffer
+	v := New(Config{}, logging.NewWithWriter(&buf), nil, nil)
+
+	result, _ := v.RunTests(context.Background(), dir)
+
+	if !result.Passed {
+		t.Fatalf("expected the verify command to pass, got: %+v", result)
+	}
+	if !strings.Contains(buf.String(), "last output: == swift test") {
+		t.Errorf("expected a heartbeat naming the latest output line, got: %s", buf.String())
+	}
+}
+
+// A compiler can print a single line thousands of characters long; the
+// heartbeat keeps only the start of it.
+func TestLatestOutputSuffix_TruncatesLongLines(t *testing.T) {
+	got := latestOutputSuffix(strings.Repeat("x", 500))
+	if n := len([]rune(strings.TrimPrefix(got, " — last output: "))); n != latestOutputMaxLen+1 {
+		t.Errorf("suffix kept %d runes, want %d plus an ellipsis", n, latestOutputMaxLen)
+	}
+	if latestOutputSuffix("") != "" {
+		t.Error("no output yet must add no suffix")
 	}
 }

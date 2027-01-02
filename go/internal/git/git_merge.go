@@ -778,7 +778,11 @@ func (r *repo) runLocalTestsBeforeMerge(ctx context.Context, prNumber int) error
 	if idleTimeout == 0 {
 		idleTimeout = verify.DefaultTestIdleTimeout
 	}
-	result := verify.RunTests(ctx, idleTimeout, r.configVerify, r.workDir, r.projectDir)
+	result := verify.RunTests(ctx, verify.RunTestsOpts{
+		IdleTimeout:  idleTimeout,
+		ConfigVerify: r.configVerify,
+		Dirs:         []string{r.workDir, r.projectDir},
+	})
 	if result.ScriptMissing {
 		r.logger.Emit(logging.Opts{Domain: logging.CI}, "No test command detected — treating as pass")
 		return nil
