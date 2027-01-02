@@ -14,7 +14,7 @@ func stripANSI(s string) string {
 }
 
 // Verifies that LineFormatter places timestamps at the front of lines
-// and pads with spaces for same-second lines.
+// of every line, including lines within the same second.
 func TestLineFormatter_TimestampAtFront(t *testing.T) {
 	fixed := time.Date(2026, 3, 25, 14, 30, 45, 0, time.UTC)
 	f := &LineFormatter{Clock: func() time.Time { return fixed }}
@@ -28,14 +28,10 @@ func TestLineFormatter_TimestampAtFront(t *testing.T) {
 		t.Errorf("line should contain content, got: %q", plain)
 	}
 
-	// Same second: padding instead of timestamp.
 	line2 := f.FormatLine("[o] world")
 	plain2 := stripANSI(line2)
-	if !strings.HasPrefix(plain2, "         ") {
-		t.Errorf("same-second should start with 9 spaces, got: %q", plain2)
-	}
-	if strings.Contains(plain2, "14:30:45") {
-		t.Errorf("same-second should not contain timestamp, got: %q", plain2)
+	if !strings.HasPrefix(plain2, "14:30:45 ") {
+		t.Errorf("same-second line should start with timestamp, got: %q", plain2)
 	}
 
 	// Different second: timestamp again.
@@ -56,6 +52,18 @@ func TestLineFormatter_TimestampIsDim(t *testing.T) {
 	line := f.FormatLine("content")
 	if !strings.HasPrefix(line, Dim+"10:00:00"+Reset+" ") {
 		t.Errorf("timestamp should be dim with reset, got prefix: %q", line[:min(len(line), 40)])
+	}
+}
+
+// Verifies that a continuation line is padded to the timestamp's width, so
+// it lines up under the content of the stamped line above it.
+func TestLineFormatter_ContinuationAlignsUnderContent(t *testing.T) {
+	fixed := time.Date(2026, 3, 25, 14, 30, 45, 0, time.UTC)
+	f := &LineFormatter{Clock: func() time.Time { return fixed }}
+
+	plain := stripANSI(f.FormatContinuation("more"))
+	if plain != strings.Repeat(" ", TSWidth)+"more" {
+		t.Errorf("continuation should be padded to TSWidth with no timestamp, got: %q", plain)
 	}
 }
 

@@ -126,7 +126,6 @@ func TestToolBatcher_BashFlushesAndPassesThrough(t *testing.T) {
 }
 
 // Different tool types within a batch get separate summary lines.
-// First line gets a trailing timestamp; same-second lines do not.
 func TestToolBatcher_SeparateLinePerToolType(t *testing.T) {
 	b := NewToolBatcher(5*time.Second, "")
 	b.ProcessLine("[Read] /path/a.go")
@@ -135,7 +134,6 @@ func TestToolBatcher_SeparateLinePerToolType(t *testing.T) {
 	b.ProcessLine("[Read] /path/b.go")
 
 	out := b.Flush()
-	// 3 tool types = 3 lines (first has trailing timestamp, others don't)
 	if len(out) != 3 {
 		t.Fatalf("expected 3 lines (Read, Grep, Glob), got %d: %v", len(out), out)
 	}

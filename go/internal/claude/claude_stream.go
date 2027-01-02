@@ -3,6 +3,7 @@ package claude
 import (
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -255,11 +256,10 @@ func FormatStreamLine(text string) string {
 	return f.Format(colorTags(text))
 }
 
-// StreamFormatter emits lines immediately, prepending a dim timestamp
-// only when the second changes from the previous line:
+// StreamFormatter emits lines immediately, each with a dim timestamp:
 //
 //	15:57:20 [Edit] claude_stream.go
-//	         [Edit] claude_stream.go
+//	15:57:20 [Edit] claude_stream.go
 //	15:57:23 [Read] claude_stream.go
 type StreamFormatter struct {
 	lastSignal      string // dedup: suppress consecutive identical signal lines
@@ -298,8 +298,8 @@ func (f *StreamFormatter) FormatLine(text string) string {
 	return f.Fmt.Format(colorTags(text))
 }
 
-// FormatOutput formats a stream text line, prepending a dim timestamp
-// only when the second changes. Diagnosis lines (ISSUE:/FIX:/REUSE:) get a banner
+// FormatOutput formats a stream text line, prepending a dim timestamp.
+// Diagnosis lines (ISSUE:/FIX:/REUSE:) get a banner
 // above the content.
 func (f *StreamFormatter) FormatOutput(text string) []string {
 	text = f.shortenPaths(text)
@@ -371,4 +371,48 @@ func diagnosisBanner(label string) string {
 func FormatStreamOutput(text string) []string {
 	f := &StreamFormatter{}
 	return f.FormatOutput(text)
+}
+
+// toolActivity is what the liveness heartbeat says about the agent's latest
+// tool call: the tool's name and a human subject, never its code. Commands,
+// patterns and queries are what the non-verbose loop.log hides, so the
+// heartbeat must not leak them back in.
+type toolActivity struct {
+	Name    string
+	Subject string
+}
+
+// latestToolActivity returns the last tool call in a stream-json line.
+func latestToolActivity(line string) (toolActivity, bool) {
+	if len(line) == 0 || line[0] != '{' {
+		return toolActivity{}, false
+	}
+	var ev streamEvent
+	if err := json.Unmarshal([]byte(line), &ev); err != nil || ev.Type != "assistant" || ev.Message == nil {
+		return toolActivity{}, false
+	}
+	var latest toolActivity
+	found := false
+	for _, c := range ev.Message.Content {
+		if c.Type == "tool_use" {
+			latest = toolActivity{Name: c.Name, Subject: toolSubject(c)}
+			found = true
+		}
+	}
+	return latest, found
+}
+
+// toolSubject names what a tool call is about in words: the description the
+// agent gave it, or the base name of the file it touches.
+func toolSubject(c streamContent) string {
+	if d, _ := c.Input["description"].(string); d != "" {
+		return firstLine(d)
+	}
+	if fp, _ := c.Input["file_path"].(string); fp != "" {
+		return filepath.Base(fp)
+	}
+	if s, _ := c.Input["skill"].(string); s != "" {
+		return s
+	}
+	return ""
 }

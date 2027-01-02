@@ -34,17 +34,15 @@ func TestStreamFormatter_TimestampAtFront(t *testing.T) {
 		t.Errorf("first line should contain content, got: %q", plain1)
 	}
 
-	// Second line same second: no timestamp, padded.
 	lines2 := f.FormatOutput("[Edit] claude_stream.go")
 	if len(lines2) != 1 {
 		t.Fatalf("second line: expected 1 line, got %d", len(lines2))
 	}
 	plain2 := ansiRe.ReplaceAllString(lines2[0], "")
-	if strings.Contains(plain2, "15:57") {
-		t.Errorf("same-second line should have no timestamp, got: %q", plain2)
+	if !strings.HasPrefix(plain2, "15:57:20 ") {
+		t.Errorf("same-second line should start with timestamp, got: %q", plain2)
 	}
 
-	// Third line different second: gets timestamp.
 	sec = 3
 	lines3 := f.FormatOutput("[Read] claude_stream.go")
 	if len(lines3) != 1 {
@@ -56,9 +54,9 @@ func TestStreamFormatter_TimestampAtFront(t *testing.T) {
 	}
 }
 
-// Verifies that same-second lines omit the timestamp (only the first
-// line in a given second shows it).
-func TestStreamFormatter_SameSecond_NoTimestamp(t *testing.T) {
+// Verifies that a line in the same second as the one before still carries
+// its own timestamp.
+func TestStreamFormatter_SameSecond_StillStamped(t *testing.T) {
 	ts := "14:30:00"
 	f := &StreamFormatter{Fmt: logging.LineFormatter{Clock: fixedClock(ts)}}
 
@@ -74,13 +72,12 @@ func TestStreamFormatter_SameSecond_NoTimestamp(t *testing.T) {
 	if !strings.HasPrefix(plain1, ts+" ") {
 		t.Errorf("first line should start with timestamp, got: %q", plain1)
 	}
-	if strings.Contains(plain2, ts) {
-		t.Errorf("same-second line should not have timestamp, got: %q", plain2)
+	if !strings.HasPrefix(plain2, ts+" ") {
+		t.Errorf("same-second line should start with timestamp, got: %q", plain2)
 	}
 }
 
-// Verifies that many lines at the same second still only show the
-// timestamp on the first line.
+// Verifies that every one of many lines in the same second is stamped.
 func TestStreamFormatter_ManySameSecond(t *testing.T) {
 	ts := "14:30:00"
 	f := &StreamFormatter{Fmt: logging.LineFormatter{Clock: fixedClock(ts)}}
@@ -91,14 +88,8 @@ func TestStreamFormatter_ManySameSecond(t *testing.T) {
 			t.Fatalf("line %d: expected 1 line, got %d", i, len(lines))
 		}
 		plain := ansiRe.ReplaceAllString(lines[0], "")
-		if i == 0 {
-			if !strings.HasPrefix(plain, ts+" ") {
-				t.Errorf("first line should start with timestamp, got: %q", plain)
-			}
-		} else {
-			if strings.Contains(plain, ts) {
-				t.Errorf("line %d should not have timestamp, got: %q", i, plain)
-			}
+		if !strings.HasPrefix(plain, ts+" ") {
+			t.Errorf("line %d should start with timestamp, got: %q", i, plain)
 		}
 	}
 }
@@ -382,5 +373,32 @@ func TestFormatOutput_SignalDedupPersistsAcrossNonSignal(t *testing.T) {
 	lines3 := f.FormatOutput(signalLine)
 	if len(lines3) != 0 {
 		t.Errorf("same signal after non-signal should still be suppressed, got %d lines", len(lines3))
+	}
+}
+
+// Verifies the heartbeat's view of a tool call carries words, never code:
+// the agent's description, else the touched file's base name, else nothing.
+func TestLatestToolActivity_NamesSubjectNotCode(t *testing.T) {
+	cases := []struct {
+		line string
+		want toolActivity
+	}{
+		{`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"swift build 2>&1 | grep error","description":"Build and show errors"}}]}}`,
+			toolActivity{Name: "Bash", Subject: "Build and show errors"}},
+		{`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Edit","input":{"file_path":"/w/Sources/NoteRow.swift","old_string":"a","new_string":"b"}}]}}`,
+			toolActivity{Name: "Edit", Subject: "NoteRow.swift"}},
+		{`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Grep","input":{"pattern":"func \\w+\\(\\)"}}]}}`,
+			toolActivity{Name: "Grep"}},
+		{`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"/a.go"}},{"type":"tool_use","name":"Bash","input":{"command":"ls"}}]}}`,
+			toolActivity{Name: "Bash"}},
+	}
+	for _, c := range cases {
+		got, ok := latestToolActivity(c.line)
+		if !ok || got != c.want {
+			t.Errorf("latestToolActivity(%s) = %+v, %v; want %+v", c.line, got, ok, c.want)
+		}
+	}
+	if _, ok := latestToolActivity(`{"type":"content_block_delta","delta":{"text":"hi"}}`); ok {
+		t.Error("a text delta is not a tool call")
 	}
 }
