@@ -54,6 +54,7 @@ type Ops interface {
 	HasDiff() bool
 	HasUncommittedChanges() bool
 	ChangedFiles(headBefore, headAfter string) []string
+	ChangedFilesFromBase() []string
 	DiffStatRange(from, to string) string
 	DiffFull(from, to string) string
 	DiffFromBase() string

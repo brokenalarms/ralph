@@ -207,7 +207,11 @@ func New(cfg Config, logger *logging.Logger, newRunner RunnerFactory, querier Qu
 // every HeartbeatInterval. Verifier owns the start/result narrative for its
 // own operation; callers (Loop) only log orchestration concerns like retry
 // counters. Returns the test result and elapsed duration.
-func (v *Verifier) RunTests(ctx context.Context, dir string) (verify.Result, time.Duration) {
+//
+// changedFiles, the files the task branch changes against its base, reaches
+// the verify command as CHANGED_FILES so a project's command can run only the
+// checks those files need.
+func (v *Verifier) RunTests(ctx context.Context, dir string, changedFiles []string) (verify.Result, time.Duration) {
 	if tree, ok := v.checkGreenCache(dir); ok {
 		v.logger.Emit(logging.Opts{Domain: logging.Test}, "Tests cached: tree %s already green", tree)
 		return verify.Result{Passed: true, Reason: "cached: tree " + tree + " already green"}, 0
@@ -215,7 +219,7 @@ func (v *Verifier) RunTests(ctx context.Context, dir string) (verify.Result, tim
 
 	v.logger.Emit(logging.Opts{Domain: logging.Test}, "Running verify command...")
 
-	result, elapsed := v.runTestSuite(ctx, dir)
+	result, elapsed := v.runTestSuite(ctx, dir, changedFiles)
 
 	switch {
 	case result.ScriptMissing:
@@ -235,7 +239,7 @@ func (v *Verifier) RunTests(ctx context.Context, dir string) (verify.Result, tim
 // (post-agent/pre-push) and RunBaselineTests (start-of-iteration) — cache-hit
 // short-circuiting and pass/fail logging stay with each caller since their
 // log wording differs.
-func (v *Verifier) runTestSuite(ctx context.Context, dir string) (verify.Result, time.Duration) {
+func (v *Verifier) runTestSuite(ctx context.Context, dir string, changedFiles []string) (verify.Result, time.Duration) {
 	start := time.Now()
 	progress := &verify.Progress{}
 	done := make(chan struct{})
@@ -260,6 +264,7 @@ func (v *Verifier) runTestSuite(ctx context.Context, dir string) (verify.Result,
 		ConfigVerify: v.cfg.ConfigVerify,
 		Dirs:         []string{dir},
 		Progress:     progress,
+		ChangedFiles: changedFiles,
 	})
 	elapsed := time.Since(start).Truncate(time.Millisecond)
 	if result.Passed {
@@ -673,7 +678,8 @@ func (v *Verifier) RunBaselineTests(in BaselineInput) BaselineResult {
 		v.logger.Emit(logging.Opts{Domain: logging.Test}, "Running baseline verify command...")
 	}
 
-	result, elapsed := v.runTestSuite(in.Ctx, in.WorkDir)
+	// No CHANGED_FILES: the baseline checks the whole base before any change.
+	result, elapsed := v.runTestSuite(in.Ctx, in.WorkDir, nil)
 	out.TestResult = result
 	out.TestElapsed = elapsed
 

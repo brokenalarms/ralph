@@ -185,6 +185,10 @@ type RunTestsOpts struct {
 	// Progress, when set, is kept up to date with the command's latest
 	// non-empty output line while it runs.
 	Progress *Progress
+	// ChangedFiles, when non-nil, is passed to the command as CHANGED_FILES,
+	// one path per line. Nil leaves CHANGED_FILES unset, which a project's
+	// command reads as "check everything".
+	ChangedFiles []string
 }
 
 // Progress holds the latest non-empty output line of a running verify
@@ -221,6 +225,9 @@ func RunTests(ctx context.Context, opts RunTestsOpts) Result {
 
 	cmd := exec.CommandContext(ctx, tc.Cmd, tc.Args...)
 	cmd.Dir = tc.Dir
+	if opts.ChangedFiles != nil {
+		cmd.Env = append(os.Environ(), "CHANGED_FILES="+strings.Join(opts.ChangedFiles, "\n"))
+	}
 	cmd.WaitDelay = 3 * time.Second
 	killProcessGroup(cmd)
 

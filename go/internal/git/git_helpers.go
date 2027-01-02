@@ -196,6 +196,17 @@ func (r *repo) DiffFull(from, to string) string {
 	return r.gitOutput(r.workDir, "diff", from+".."+to)
 }
 
+// ChangedFilesFromBase lists the files the task branch changes against the
+// base it will merge into — the stack parent when stacked, else the base
+// branch — committed or not. Returns an empty, non-nil list for no changes.
+func (r *repo) ChangedFilesFromBase() []string {
+	files := r.ChangedFiles("origin/"+r.resolveBaseBranch(), "HEAD")
+	if files == nil {
+		return []string{}
+	}
+	return files
+}
+
 // DiffFromBase returns the three-dot diff of HEAD against the merge-base with
 // the default branch (git diff origin/<base>...HEAD). Unlike DiffFull with an
 // iteration-local headBefore, this captures every commit the task branch has
