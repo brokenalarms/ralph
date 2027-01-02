@@ -111,7 +111,8 @@ type verdictKind string
 const (
 	verdictApprove verdictKind = "approve"
 	verdictReject  verdictKind = "reject"
-	// verdictRevise is a judgement call on reuse or fit. It sends the work back once
+	// verdictRevise is a nit, an existing problem in touched code, or a judgement
+	// call on reuse or fit. It sends the work back once
 	// and never blocks it after that.
 	verdictRevise verdictKind = "revise"
 )
@@ -136,7 +137,7 @@ func (v *Verifier) decodeVerdict(raw json.RawMessage, attempt int) (verify.Resul
 		return verify.Result{Passed: true, Reason: "LLM verified: " + reason}, true
 	case verdictRevise:
 		if attempt > 1 {
-			return verify.Result{Passed: true, Reason: "LLM verified, reuse suggestion left open: " + reason}, true
+			return verify.Result{Passed: true, Reason: "LLM verified, suggestion left open: " + reason}, true
 		}
 		return verify.Result{
 			Passed:  false,

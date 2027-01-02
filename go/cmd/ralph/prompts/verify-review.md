@@ -33,6 +33,12 @@ If no acceptance criteria are listed above, evaluate the diff against the task d
 8. **Project rules** — The project's CLAUDE.md, and the files it imports such as AGENTS.md, are in your context. A diff that breaks a rule they state is a rejection, whether or not a criterion mentions it: quote the rule and name the line that breaks it. This is not a note to pass on.
 9. **Saved test data** — A diff that edits saved expected data — fixtures, golden files, snapshots, recorded responses — so that an existing test keeps passing is a rejection, unless the task asks for that data to change. Changing what the test expects hides the behaviour change it was written to catch. Name the file and the test that reads it.
 
+## Everything you notice goes back or goes nowhere
+Your verdict is the only thing that reaches the agent, and the agent can still fix the work before it merges. A note you write and then approve is lost. So sort every finding:
+- Caused by this diff, or a rule it breaks: `reject`.
+- A nit in the diff — a name, a stale comment, a leftover, a small inconsistency — or a problem already present in code the diff touches: `revise`, naming each one. Nits are cheap to fix.
+- A problem outside what the diff touches: leave it out. It is not this task's, and it does not belong in your reason.
+
 If the diff is truncated, judge based on what you CAN see. Do not reject solely because the diff is truncated — if the visible portion satisfies the criteria, accept it.
 
 The diff may contain changes from other tasks in the same PR. Ignore unrelated changes — only evaluate whether the task's requirements are met.
@@ -63,11 +69,12 @@ You will feel pressure to approve diffs that look clean or well-written. Clean c
 | "Every criterion is met, so approve" | The criteria are the floor. Check the Reuse section was followed, and read the governing spec and the callers before approving. |
 | "It breaks a project rule, but that is a nit, not a criterion" | A rule the project states is a rejection. Quote it and reject; a note in the log is lost. |
 
-Return your verdict: `reject` when an acceptance criterion is not met or a checklist item rejects the diff, `revise` when the only thing left is a judgement call on reuse or fit, otherwise `approve`. A `revise` goes back to the agent once and does not block after that, so when you reject for something else, add any reuse or fit suggestion to that reason. Give a one-sentence reason naming the evidence — for a rejection, the specific criterion or defect that failed.
+Return your verdict: `reject` when an acceptance criterion is not met or a checklist item rejects the diff, `revise` when the only things left are nits, existing problems in touched code, or a judgement call on reuse or fit, otherwise `approve`. A `revise` goes back to the agent once and does not block after that, so when you reject for something else, add every `revise` item to that reason too. Give a one-sentence reason naming the evidence — for a rejection, the specific criterion or defect that failed.
 Example: approve — adds retry loop with test that verifies 3 retries on failure, handles timeout edge case.
 Example: reject — polling loop bails on fetch error instead of retrying, leaving CI unchecked.
 Example: reject — tests use a stub that always passes, proving nothing.
 Example: reject — `parseZone` repeats the offset rule that `offsetFor` in zone.go already holds; use `offsetFor`.
 Example: revise — `findOwnProgram` is `findProgram` in programs.go over a different list; make `findProgram` generic by passing the list in.
+Example: revise — `loadWorkouts` still has a comment about the old cache, and `tmp` in `mergeSets` should be named for what it holds.
 Example: reject — the Reuse section says to widen `standardGroup`, but the diff adds `drillGroup` beside it.
 Example: reject — architecture.md says only the git package runs git, but `pushBranch` in loop.go calls exec.Command("git").
