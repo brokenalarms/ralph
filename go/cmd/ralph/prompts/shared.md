@@ -46,9 +46,12 @@
 - The orchestrator owns all remote operations: pushing, branch creation, PR creation, and merging. Agents commit locally — do not push or create PRs.
 - Never add or start a macOS runner (`macos-*`) in GitHub Actions, in a public or a private repo. CI runs on Linux; checks that need a Mac run on the user's own machine.
 
+### Dead code
+{{DEAD_CODE_RULE}}
+
 ### Boy Scout Rule
 Before committing, glance at the files you touched. If you see something genuinely worth cleaning up, do it:
-- Dead code: unused functions, unreachable branches, commented-out code — delete it, git remembers
+- Dead code, as "Dead code" above defines it
 - Unclear names in code you modified — names should reveal intent
 - Don't fix flags like ANIMATE = true because it's 'hardcoded' - these are config flags extracted to a certain point for dev convenience. Extract them to a config object or module if this makes the intent clearer.
 - Files growing past ~500 lines — consider whether they have distinct responsibilities worth splitting

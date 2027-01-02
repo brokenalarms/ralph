@@ -62,6 +62,18 @@ func assertIncludesFragment(t *testing.T, result, dir, name string) {
 	}
 }
 
+// assertIncludesFragmentOnce fails unless the named fragment appears in the
+// assembled prompt, and its first line exactly once, so a rule with one home
+// is not handed to an agent twice.
+func assertIncludesFragmentOnce(t *testing.T, result, dir, name string) {
+	t.Helper()
+	assertIncludesFragment(t, result, dir, name)
+	first := strings.SplitN(strings.TrimSpace(readPromptFile(t, dir, name)), "\n", 2)[0]
+	if n := strings.Count(result, first); n != 1 {
+		t.Fatalf("assembled prompt holds %s %d times, want once", name, n)
+	}
+}
+
 func assertNoPlaceholdersFrom(t *testing.T, result, dir string, names ...string) {
 	t.Helper()
 	for _, name := range names {
@@ -127,6 +139,18 @@ func TestBuildPrompt_IncludesReuseGuide(t *testing.T) {
 	}
 
 	assertIncludesFragment(t, result, v.PromptsDir, "reuse-guide.md")
+}
+
+// Proves: the agent that writes code is told, once, that tests are not
+// callers and that a removal's orphans in any file are part of its task.
+func TestBuildPrompt_IncludesDeadCodeRule(t *testing.T) {
+	v := testVars(t)
+	result, err := BuildPrompt(v)
+	if err != nil {
+		t.Fatalf("BuildPrompt: %v", err)
+	}
+
+	assertIncludesFragmentOnce(t, result, v.PromptsDir, "dead-code.md")
 }
 
 // Proves: a retried task's attempt history reaches the agent verbatim.
@@ -307,6 +331,19 @@ func TestBuildTaskManagerPrompt_IncludesReuseGuide(t *testing.T) {
 	assertIncludesFragment(t, result, dir, "reuse-guide.md")
 }
 
+// Proves: the task manager audits closures and writes corrective beads by
+// the same dead-code rule the loop agent and the verifier work from, so it
+// treats test-only code as dead and asks for its deletion.
+func TestBuildTaskManagerPrompt_IncludesDeadCodeRule(t *testing.T) {
+	dir := promptsDir(t)
+	result, err := BuildTaskManagerPrompt(TaskManagerPromptInput{PromptsDir: dir, ProjectDir: "/proj", WorkDir: "/proj/.ralph/worktrees/session", RalphDir: "/proj/.ralph"})
+	if err != nil {
+		t.Fatalf("BuildTaskManagerPrompt error: %v", err)
+	}
+
+	assertIncludesFragmentOnce(t, result, dir, "dead-code.md")
+}
+
 // Proves: BuildTaskManagerPrompt injects pre-loaded startup context into the
 // prompt so the task manager can present the summary without running commands.
 func TestBuildTaskManagerPrompt_InjectsStartupContext(t *testing.T) {
@@ -382,6 +419,7 @@ func TestBuildReviewPrompt(t *testing.T) {
 	for _, name := range []string{"shared.md", "reuse-guide.md", "style-guide.md", "review.md"} {
 		assertIncludesFragment(t, result, dir, name)
 	}
+	assertIncludesFragmentOnce(t, result, dir, "dead-code.md")
 	assertNoPlaceholdersFrom(t, result, dir, "shared.md", "review.md")
 }
 
@@ -413,9 +451,9 @@ func TestBuildReviewPrompt_IncludesQualityGuidelines(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BuildReviewPrompt error: %v", err)
 	}
-	beadCreation, err := WithReuseGuide(dir, readPromptFile(t, dir, "bead-creation.md"))
+	beadCreation, err := WithSharedFragments(dir, readPromptFile(t, dir, "bead-creation.md"))
 	if err != nil {
-		t.Fatalf("WithReuseGuide error: %v", err)
+		t.Fatalf("WithSharedFragments error: %v", err)
 	}
 	if !strings.Contains(review, beadCreation) {
 		t.Error("review prompt should include bead-creation.md, with the reuse guide filled in, intact")

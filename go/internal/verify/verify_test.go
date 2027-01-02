@@ -542,6 +542,29 @@ func TestBuildReviewPrompt_FillsInReuseGuide(t *testing.T) {
 	}
 }
 
+// The verifier rejects dead code a diff leaves behind by the same rule the
+// coding agent and the task manager work from: the real template takes in
+// every line of dead-code.md and no placeholder is left for it.
+func TestBuildReviewPrompt_FillsInDeadCodeRule(t *testing.T) {
+	promptsDir := filepath.Join("..", "..", "cmd", "ralph", "prompts")
+	got, err := BuildReviewPrompt(ReviewPromptInput{PromptsDir: promptsDir, Diff: "diff content"})
+	if err != nil {
+		t.Fatalf("BuildReviewPrompt error: %v", err)
+	}
+	rule, err := os.ReadFile(filepath.Join(promptsDir, "dead-code.md"))
+	if err != nil {
+		t.Fatalf("reading dead-code.md: %v", err)
+	}
+	for _, line := range strings.Split(strings.TrimSpace(string(rule)), "\n") {
+		if !strings.Contains(got, line) {
+			t.Errorf("verify prompt is missing a line of dead-code.md: %q", line)
+		}
+	}
+	if strings.Contains(got, "{{DEAD_CODE_RULE}}") {
+		t.Error("verify prompt still holds the {{DEAD_CODE_RULE}} placeholder")
+	}
+}
+
 // BuildReviewPrompt returns an error when the verify-review.md template is
 // missing, instead of falling back to a divergent inline prompt — the
 // caller (Verifier.LLMVerify) treats this as an infrastructure fault.
