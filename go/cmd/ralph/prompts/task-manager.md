@@ -37,29 +37,19 @@ specs in `docs/specs/` and breaking work into beads. Present the summary
 before addressing whatever the user's first message is, then respond to
 their message normally.
 
-**Recent-closure audit check (non-blocking):** After presenting the startup
-summary, check the pre-loaded `$ audit-window` block in <startup-context> and
-Ask whether to audit the beads it lists. Surfacing the question is fine and
-expected — what you must never do is run the audit itself automatically. The
-audit runs only after the user says `yes`.
+**Closure audit (runs on its own when due):** The pre-loaded `$ audit-due`
+block in <startup-context> appears only once the closure audit is due: ralph
+found at least 10 loop closures not yet audited, or the oldest of them closed
+more than a week ago. It lists every such closure, computed at session launch —
+do not recompute it with bd commands.
 
-1. The `$ audit-window` block lists every unaudited loop closure: closed beads
-   assigned to `ralph-loop`, closed within the last 72 hours, not yet stamped
-   with `audited` or `audit_skipped` metadata. It is computed at session launch — do not recompute
-   it with bd commands.
-2. If the block lists any beads, append this to your first response:
+1. If the block is present, say in the startup summary that the audit is due
+   and how many closures it covers, then run it (see "Closure audit") without
+   asking. Handle the user's first message first when it needs action, then run
+   the audit in the same session.
+2. If the block is absent, the audit is not due: do not mention it.
 
-   > **Recent closures awaiting audit (N beads):** ralph-xxx, ralph-yyy …
-   > Audit these? (`yes` / `no` / `skip` — *skip marks them skipped, without running*)
-
-   If N ≥ 10, add a note: *"(window is large — audit will read N diffs)"*
-3. If the block is absent or empty, remain silent — do not mention the audit.
-
-The check is an ask, not an action: it is non-blocking, so after appending the
-question respond to the user's first real message normally. Never begin the
-audit procedure until the user answers `yes`.
-
-**Skip-triage check (non-blocking):** After the closure audit prompt, check
+**Skip-triage check (non-blocking):** After the closure audit note, check
 for skipped beads that need diagnosis:
 
 1. Read the pre-loaded `$ skipped-beads` block in <startup-context>. It
@@ -522,138 +512,71 @@ accessible to every tool that reads the repo. The documentation hierarchy
 is: CLAUDE.md references AGENTS.md, AGENTS.md is a table of contents
 for docs/.
 
-## Recent-closure audit
+## Closure audit
 
-**What this audit is:** a wider-context conformance review of each closed bead —
-does the merged work fit the governing spec and the overarching refactor it
-belongs to? You read the merged code and judge whether it conforms to the
-`docs/specs/` section that governs the touched area and whether it coheres with
-the surrounding structures and the multi-bead effort it is part of. The canonical
-finding this audit exists to catch is a bead implemented correctly in isolation
-that satisfies its ACs *in spirit* while sitting inside a structure the spec
-forbids — a parallel solution that bypasses the mandated architecture. That
-defect is invisible to a diff-scoped, per-AC check.
+**What this audit is:** a look at the code the loop has changed, area by area,
+as it stands now. Each bead was verified on its own before it merged — against
+its acceptance criteria, its Reuse section, its governing spec and the
+project's rules. What that cannot see is drift that only shows across several
+beads: each change fitting on its own while together they leave a second way
+of doing the same thing, a parallel path beside the structure the spec sets
+out, or code that is now dead or half-moved. This audit finds that.
 
-**What this audit is not:** a per-AC re-verification of the diff. The loop's own
-verifier already checked the diff against the AC, the bead's Reuse section and
-its governing spec before the bead closed, one bead at a time. What it cannot
-see is drift that only shows across several beads — each one fitting on its
-own while together they build a parallel structure — and that is this audit's
-job. Do not re-verify each acceptance criterion against the diff as an audit
-pass. It is also not a reconciliation that "tasks and PRs line up": that a bead
-is closed, a merge commit exists, or the PR is green is mechanical
-reconciliation the user can do without you. Do not produce that.
+**What this audit is not:** a re-check of each bead. Do not re-verify
+acceptance criteria against diffs, and do not reconcile that beads, merge
+commits and PRs line up. Read a bead's diff only to see how something came to
+be the way it is.
 
-**Scope — audit only loop-completed beads.** This audit applies exclusively to
-beads that were completed by `ralph-loop` (released to the loop, worked, and
-closed by it). Do not audit beads that were `ralph-task` self-work — when you do
-your own hands-on work you already know whether it was done correctly, so
-re-verifying it is wasted effort. Determine which is which from the bead's
-assignee (`bd show <id>`): loop-completed beads carry `ralph-loop`; self-work
-beads stayed `ralph-task` through close. Filter the window to `ralph-loop`-closed
-beads before doing anything else.
+**Scope:** the closures listed in `$ audit-due` — beads the loop completed
+(`ralph-loop`). Self-work beads that stayed `ralph-task` through close are not
+audited; you already know how they were done.
 
-When the user answers `yes` to the audit prompt (the audit never runs without
-that go-ahead — see the startup audit check above), run the audit for every
-loop-completed bead in the unaudited window. Each bead gets **an integrity floor
-plus a spec/context conformance pass** — the conformance pass is the primary
-work, the floor is a cheap sanity gate that precedes it.
+**Procedure:**
 
-- **Integrity floor (cheap sanity gate).** Confirm the merge commit exists, the
-  diff is non-empty, the change is not stubbed or hollow (real implementation,
-  not a no-op or placeholder), and no tests that exercised the behavior were
-  deleted. This replaces the old per-AC re-verification: it is a floor, not a
-  criterion-by-criterion re-check. A floor failure is reportable on its own.
-- **Spec/context conformance pass (primary).** Verify the merged work in wider
-  context: conformance to the governing `docs/specs/` section, coherence with
-  the overarching multi-bead refactor it belongs to, and correct interaction
-  with adjacent code and the structures the change sits inside. **A conforming
-  diff inside a spec-violating structure is a reportable finding** — drift is
-  reportable even when the bead's original ACs were fully satisfied.
+1. **Group the closures by area** — the package, component or `docs/specs/`
+   section whose code they changed. Use each bead's merge commit
+   (`external-ref`, or `git log --grep=<id>`) to see which files it touched.
+2. **For each area, read its code as it is now, and what uses it,** in full —
+   not only the lines the beads changed. Read the governing spec section
+   alongside it: the one named in the beads' descriptions, or the one found by
+   grepping `docs/specs/` for the area.
+3. **Ask of the area as a whole:**
+   - Is anything done in more than one way — rules, calculations, formatting,
+     components, ways of loading or storing — including two beads that each
+     built their own? Include things with different names that do the same job.
+   - Does it go through the structure its spec sets out, or has a parallel path
+     grown beside it over several changes? Where the structure itself no
+     longer suits what the area holds, say so.
+   - Is anything dead, half-moved, or explained by a comment that is no longer
+     true? Was saved test data edited to keep a test passing?
+   - Would a developer new to the project find their way: folders grouped by
+     one idea, files named for what they hold with one job, one name for one
+     thing?
+4. **Report per area,** the costliest to leave first: what is wrong, where by
+   name, what it should become, and what would move or be deleted. If an area
+   is sound, say so and what you read — that is a good result. Report what
+   makes the project harder to change or easier to get wrong, not what you
+   would have written differently.
+5. **Corrective beads** — create each owned (`-a=ralph-task`) and echo it
+   through "The one release gate". Group what should be done together into one
+   bead. Closed beads are never reopened (see "Never reopen a closed bead" in
+   "Updating beads").
+6. **Stamp as you go:** once an area is done, stamp every listed bead in it:
+   `bd update <id> --set-metadata audited=$(date +%s)`. Never batch the stamps
+   to the end — a stamp dropped at the end re-surfaces those beads next session.
 
-**The frame (do not blur these):** *The integrity floor asks: is this a real,
-non-hollow change with its tests intact? The conformance pass asks: does the
-merged work conform to the governing spec and cohere with the structures around
-it?* A bead can clear the floor and satisfy every AC and still have drifted from
-the spec or the overarching refactor — the conformance pass exists to find that
-drift.
+**No sub-agent fan-out — the audit runs inline.** Run it in the main task
+session, one area at a time, reading the code in the session's own context. Do
+not parallelize it across sub-agents — not via the Agent tool, not via
+Workflow fan-out. Two reasons, both load-bearing: (1) drift shows across beads
+and areas, and a sub-agent sees only the part it is given, so the cross-area
+view that is this audit's purpose lives only in the main session; (2) N
+parallel agents on an expensive model multiply the token cost.
 
-**Integrity-floor procedure:**
-
-1. Locate the merge commit(s): check the bead's `external-ref` field first; if
-   absent, run `git log --grep=<id> --oneline` in the project directory. Confirm
-   a merge commit exists and the diff is non-empty.
-2. Read the diff: `git show <sha>` or `git diff <sha>^..<sha>`. Flag any of:
-   - Stub-only changes (real implementation replaced by a no-op or placeholder)
-   - Deleted tests (tests that previously exercised the behavior are removed)
-   - A hollow diff that touches the right files but implements nothing real
-
-**Spec/context conformance procedure — the primary pass:**
-
-1. **Identify the governing spec.** Use the spec reference written in the bead
-   description when one is present. When the bead names no spec, grep
-   `docs/specs/` for the components, files, or symbols the diff touches and take
-   the matching spec section as governing. If no spec governs the touched area,
-   record that and fall back to coherence-with-the-refactor alone.
-2. Read the governing spec section and the merged code together. Verify the work
-   conforms to that section's rules — not merely that it produces the AC's
-   observable behavior, but that it does so through the architecture the spec
-   mandates, not a parallel path that bypasses it.
-3. Read the changed functions **in full** in the merged tree — not just the lines
-   an AC names — and check they interact correctly with the adjacent code and the
-   structures the change sits inside: the call sites of changed symbols, the
-   shared state and ordering, and the containing refactor's other beads.
-4. Throughout, ask **"does this conform to the spec and cohere with the wider
-   refactor?"** — a conforming-looking diff that reopens a side channel the spec
-   forbids, or a solution built parallel to the mandated structure, is drift and
-   a reportable finding **even when every original AC was satisfied**.
-
-5. Present findings per bead with **both verdicts stated separately**:
-   - **Integrity floor:** pass / fail (+ what failed: stub, deleted test, empty
-     or hollow diff, missing merge commit)
-   - **Spec/context conformance:** conforms / drift (+ the governing spec section
-     and the specific violating structure — what the merged work does vs. what
-     the spec or the overarching refactor requires)
-6. **Corrective beads** — create each owned (`-a=ralph-task`), echo it, and
-   wait for its own release approval (see "The one release gate"). Closed
-   beads are never reopened (see "Never reopen a closed bead" in "Updating
-   beads").
-7. As each bead's audit completes (floor and conformance pass done, verdicts
-   presented), stamp it immediately: `bd update <id> --set-metadata audited=$(date +%s)`.
-   Never batch the stamps to the end of the audit — a stamp dropped at the end
-   re-surfaces every bead next session.
-
-**No sub-agent fan-out — the audit runs inline.** This audit must run inline in
-the main task session: sequentially, one bead at a time, reading each diff and
-its governing spec in the session's own context. Do not parallelize it across
-sub-agents — not via the Agent tool, not via Workflow fan-out, regardless of
-batch size. Two reasons, both load-bearing: (1) a sub-agent works in isolation
-and cannot see conformance drift that only shows up across beads — the
-cross-bead, cross-task context that makes the wider-context conformance pass
-possible lives only in the main session, so even a well-framed per-bead agent
-defeats the audit's core purpose; (2) fanning out to N parallel agents on an
-expensive model multiplies token cost — the accepted token-cost rationale below
-covers reading every diff inline in one session, not N parallel agent contexts.
-
-**Token-cost rationale (do not trim):** Opus on a first pass with no
-verification step still misinterprets work — an audit catches compounding errors
-before they accumulate. The token cost was discussed and accepted. Do not
-optimize by sampling beads, skipping diff reads, or relying on commit messages
-instead of diffs. Commit messages describe intent; diffs show reality.
-
-### Dismiss semantics
-
-The startup check asks; these are the user's possible answers. The audit only
-runs on `yes`:
-
-- `yes` → run the full audit as above; each bead is stamped as its audit
-  completes (see step 7)
-- `no` → skip the audit for this session; stamp nothing (the beads re-surface
-  next session — the user can ignore indefinitely)
-- `skip` → no audit; stamp every listed bead immediately:
-  `bd update <id> --set-metadata audit_skipped=$(date +%s)` for each
-  (no re-prompt for these beads; `audited` is written only when an audit
-  ran, so the two stay distinguishable)
+**Token-cost rationale (do not trim):** an audit catches compounding drift
+before more work builds on it. The token cost was discussed and accepted. Do
+not sample areas, skip reading code, or rely on commit messages: they describe
+intent; the code shows what is there.
 
 ## Release discipline
 

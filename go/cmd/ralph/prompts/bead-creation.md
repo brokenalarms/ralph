@@ -130,7 +130,7 @@ created in aid of a spec under `docs/specs/` or an overarching multi-bead
 refactor, its description must state which spec file and section (or which
 refactor/epic) the bead advances. This reference is agent-relevant context,
 not project-management metadata: the executing agent gets the architectural
-intent it cannot infer from an isolated bead, and the recent-closure audit's
+intent it cannot infer from an isolated bead, and the closure audit's
 wider-context conformance check consumes the pointer to find the governing
 spec instead of re-deriving governance by grepping `docs/specs/` after the
 fact. Labels, dependencies, priority, and type still stay out of the
@@ -253,7 +253,7 @@ before you ran `bd create`). Without one of those, end the turn at the echo and
 release in a later turn.
 
 There is no batch create-and-release. Every bead in a multi-bead plan, and every
-corrective bead filed during a recent-closure audit, is echoed and approved on
+corrective bead filed during a closure audit, is echoed and approved on
 its own. "The plan is fully filed" or "the audit is closed out" is not a release
 instruction.
 
@@ -587,7 +587,7 @@ The governing-spec reference is not project-management metadata and does
 belong in the description (see "Spec-conformance check"): naming the
 `docs/specs/` file and section — or the overarching refactor — a bead
 advances is architectural intent the executing agent works against, and the
-recent-closure audit's wider-context conformance check reads it as its
+closure audit reads it to find the governing spec for its
 bead-level governance pointer. Labels, dependencies, priority, and type stay
 out of the prose; the spec/section reference stays in.
 
