@@ -414,12 +414,17 @@ func handleReview(sub config.Subcommand, log *logging.Logger) int {
 			return systemPrompt, nil
 		},
 		onExit: func(gm git.Ops, projectDir, workDir string) {
-			postReviewCleanup(filepath.Join(projectDir, ".ralph"), log)
-			if workDir != projectDir && gm.LogOneline("origin/main", "HEAD") == "" {
-				gm.RemoveWorktree()
-			}
+			finishReviewSession(os.Stdout, gm, filepath.Join(projectDir, ".ralph"), workDir, log)
 		},
 	})
+}
+
+// finishReviewSession archives the review's reflections and disposes of its
+// worktree the way a task session does. It never touches the loop's
+// worktree markers in state.json: a loop may be running on the same project.
+func finishReviewSession(w io.Writer, gm git.Ops, ralphDir, workDir string, log *logging.Logger) {
+	postReviewCleanup(ralphDir, log)
+	removeSessionWorktreeIfSpent(w, gm, workDir, gm.GetWorktreeBranch())
 }
 
 // postReviewCleanup clears completed_tasks from state.json and archives reflections.
@@ -824,10 +829,18 @@ func printTaskResumeHint(w io.Writer, sessionID string) {
 // The resume command is printed either way — `ralph task --resume` starts a
 // fresh worktree, so it no longer depends on this one surviving.
 func cleanupTaskWorktree(w io.Writer, gm git.Ops, workDir, branch, sessionID string) {
+	removeSessionWorktreeIfSpent(w, gm, workDir, branch)
+	printTaskResumeHint(w, sessionID)
+}
+
+// removeSessionWorktreeIfSpent removes an interactive session's worktree when
+// it holds nothing that is not already on the remote, and otherwise keeps it
+// and prints where it is. RemoveWorktreeForBranch leaves the loop's
+// worktree_dir/worktree_branch state alone, unlike RemoveWorktree.
+func removeSessionWorktreeIfSpent(w io.Writer, gm git.Ops, workDir, branch string) {
 	if !gm.HasUncommittedChanges() && gm.LogOneline("origin/main", "HEAD") == "" {
 		gm.RemoveWorktreeForBranch(branch)
-	} else {
-		fmt.Fprintf(w, "Kept worktree %s (branch %s) — it has uncommitted or unpushed work.\n", workDir, branch)
+		return
 	}
-	printTaskResumeHint(w, sessionID)
+	fmt.Fprintf(w, "Kept worktree %s (branch %s) — it has uncommitted or unpushed work.\n", workDir, branch)
 }

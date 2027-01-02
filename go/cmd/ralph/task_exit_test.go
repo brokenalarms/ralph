@@ -1,10 +1,15 @@
 package main
 
 import (
+	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/brokenalarms/ralph/internal/git"
+	"github.com/brokenalarms/ralph/internal/logging"
+	"github.com/brokenalarms/ralph/internal/state"
 )
 
 const exitTestBranch = "ralph/task/20260701-01"
@@ -92,5 +97,52 @@ func TestCleanupTaskWorktree_PrintsResumeHintInBothOutcomes(t *testing.T) {
 				t.Errorf("exit output should carry the resume command, got:\n%s", out.String())
 			}
 		})
+	}
+}
+
+// Proves: ending a `ralph review` session disposes of its worktree the way a
+// task session does — removed through RemoveWorktreeForBranch when nothing is
+// left to lose — and never through RemoveWorktree, which wipes the loop's
+// resume markers in state.json. A loop running on the same project must keep
+// its worktree_dir and worktree_branch across a review session ending.
+func TestFinishReviewSession_KeepsLoopStateAndRemovesOnlyItsOwnWorktree(t *testing.T) {
+	ralphDir := filepath.Join(t.TempDir(), ".ralph")
+	os.MkdirAll(ralphDir, 0o755)
+	st := state.NewStore(ralphDir)
+	st.Init()
+	st.Write("worktree_dir", "/loop/worktree")
+	st.Write("worktree_branch", "ralph/next")
+
+	gm := git.NewStub(git.StubRepoConfig{WorktreeBranch: exitTestBranch})
+	var out strings.Builder
+	finishReviewSession(&out, gm, ralphDir, exitTestWorkDir, logging.NewWithWriter(io.Discard))
+
+	inspector := gm.(git.StubInspector)
+	if got := inspector.GetRemoveWorktreeCalls(); got != 0 {
+		t.Errorf("RemoveWorktree calls = %d, want 0", got)
+	}
+	if got := inspector.GetRemovedWorktreeForBranch(); got != exitTestBranch {
+		t.Errorf("removed branch = %q, want the review session's %q", got, exitTestBranch)
+	}
+	loaded, _ := st.Load()
+	if loaded.WorktreeDir != "/loop/worktree" || loaded.WorktreeBranch != "ralph/next" {
+		t.Errorf("loop worktree markers changed: dir=%q branch=%q", loaded.WorktreeDir, loaded.WorktreeBranch)
+	}
+}
+
+// Proves: a review worktree with uncommitted edits survives the session, as a
+// task worktree does, so hands-on work in a review is never deleted.
+func TestFinishReviewSession_KeepsDirtyWorktree(t *testing.T) {
+	ralphDir := filepath.Join(t.TempDir(), ".ralph")
+	os.MkdirAll(ralphDir, 0o755)
+	gm := git.NewStub(git.StubRepoConfig{WorktreeBranch: exitTestBranch, HasUncommitted: true})
+	var out strings.Builder
+	finishReviewSession(&out, gm, ralphDir, exitTestWorkDir, logging.NewWithWriter(io.Discard))
+
+	if got := gm.(git.StubInspector).GetRemoveWorktreeForBranchCalls(); got != 0 {
+		t.Errorf("RemoveWorktreeForBranch calls = %d, want 0 for a dirty worktree", got)
+	}
+	if !strings.Contains(out.String(), exitTestWorkDir) {
+		t.Errorf("kept-worktree notice should name %q, got:\n%s", exitTestWorkDir, out.String())
 	}
 }
